@@ -1,0 +1,156 @@
+<!-- Old-TV look: cabinet, screen effects and the settings knob. arcade.py adds this to the page. -->
+<style>
+:root { --edge:clamp(30px, 6vmin, 72px); --panel:clamp(74px, 12vmin, 120px);
+  /* the picture is always 4:3; the cabinet takes whatever is left */
+  --screen-w:min(100vw - 2 * var(--edge), (100vh - var(--edge) - var(--panel)) * 4 / 3); --screen-h:calc(var(--screen-w) * 3 / 4);
+  --tv-side:calc((100vw - var(--screen-w)) / 2); --tv-top:calc((100vh - var(--panel) - var(--screen-h)) / 2 + 4px);
+  --tv-bottom:calc(100vh - var(--tv-top) - var(--screen-h));
+  /* brown wood (default) */
+  --case:#3d2a1b; --ring1:#0b0806; --ring2:#8a7357; --ring3:#1a120c; --ring4:#5a422c; --ink:#e6cfa4; --slot:#120c08; }
+/* tall phone screens have no room for 4:3, so they just get a slim frame */
+@media (max-aspect-ratio:1/1) { :root { --tv-side:12px; --tv-top:12px; --tv-bottom:64px; } }
+/* handheld purple */
+html[data-style=grape] { --case:#5b3f99; --ring1:#1b1230; --ring2:#a890dc; --ring3:#2c1d52; --ring4:#7357b4; --ink:#efe8ff; --slot:#241646; }
+/* see-through shell: tinted plastic over the circuit board */
+html[data-style=clear] { --case:#d5e2f466; --ring1:#10151c; --ring2:#ffffffaa; --ring3:#8fa3b866; --ring4:#e6f2ff55; --ink:#fff; --slot:#0009; }
+
+#tv-case, #tv-fx, .tv-panel, .tv-block { display:none; }
+html.tv #tv-case, html.tv .tv-block { display:block; }
+html.tv .tv-panel { display:flex; }
+html.crt #tv-fx { display:block; }
+html.tv { scrollbar-width:none; scroll-padding:var(--tv-top) 0 var(--tv-bottom); }
+html.tv body { padding:var(--tv-top) var(--tv-side) var(--tv-bottom); min-height:100vh; }
+html.tv #toast { bottom:calc(var(--tv-bottom) + 14px); }
+html.crt body { text-shadow:1px 0 #ff005055, -1px 0 #00dcff55; }
+
+#tv-case, #tv-case *, #tv-fx, #tv-fx * { pointer-events:none; }
+#tv-case { position:fixed; inset:0; z-index:998; overflow:hidden; }
+/* rounded screen opening with the cabinet drawn around it */
+#tv-case .shell { position:absolute; inset:var(--tv-top) var(--tv-side) var(--tv-bottom); border-radius:46px / 38px;
+  box-shadow:inset 0 0 14px 4px #000c, 0 0 0 8px var(--ring1), 0 0 0 15px var(--ring2), 0 0 0 19px var(--ring3), 0 0 0 26px var(--ring4), 0 0 0 100vmax var(--case); }
+/* the cabinet's sides are half the leftover width; the rest is the dark room around the TV */
+#tv-case .wall { position:absolute; top:0; bottom:0; width:calc(var(--tv-side) / 2); background:#0b0a0d; }
+#tv-case .wall.l { left:0; box-shadow:3px 0 0 var(--ring2), 8px 0 18px #0009; } #tv-case .wall.r { right:0; box-shadow:-3px 0 0 var(--ring2), -8px 0 18px #0009; }
+
+/* the insides, only seen through the clear shell */
+#tv-case .board { position:absolute; inset:0; display:none; background:
+  radial-gradient(circle, #e8c15a 0 3px, #7a5f1e 4px, #0000 5px) 0 0 / 46px 58px,
+  repeating-linear-gradient(90deg, #0000 0 17px, #7fd69a66 17px 19px, #0000 19px 29px, #7fd69a44 29px 30px, #0000 30px 61px),
+  repeating-linear-gradient(0deg, #0000 0 37px, #7fd69a55 37px 39px, #0000 39px 83px), #14603a; }
+#tv-case .board b { position:absolute; background:#15161a; border-radius:3px; box-shadow:0 0 0 3px #c9ccd1aa, 0 3px 6px #000a; }
+html[data-style=clear] #tv-case .board { display:block; }
+#tv-case .screw { position:absolute; display:none; width:16px; height:16px; border-radius:50%; background:linear-gradient(45deg, #0000 43%, #222 43% 57%, #0000 57%), radial-gradient(#e8e8ec, #777); box-shadow:0 0 0 4px #0005; }
+html[data-style=clear] #tv-case .screw { display:block; }
+
+/* stops clicks reaching games hidden behind the cabinet */
+.tv-block { position:fixed; z-index:997; }
+.tv-block.t { top:0; left:0; right:0; height:var(--tv-top); } .tv-block.b { bottom:0; left:0; right:0; height:var(--tv-bottom); }
+.tv-block.l { top:0; bottom:0; left:0; width:var(--tv-side); } .tv-block.r { top:0; bottom:0; right:0; width:var(--tv-side); }
+
+/* screen effects: scanlines, phosphor stripes, vignette, glare and rolling bar */
+#tv-fx { position:fixed; inset:0; z-index:999; overflow:hidden; box-shadow:inset 0 0 120px 24px #000b; animation:crt-flicker 2.4s steps(30) infinite; }
+html.tv #tv-fx { inset:var(--tv-top) var(--tv-side) var(--tv-bottom); border-radius:46px / 38px; }
+#tv-fx::before { content:""; position:absolute; inset:0; background:
+  radial-gradient(ellipse 60% 38% at 26% 6%, #ffffff17, #0000 70%),
+  repeating-linear-gradient(0deg, #0000 0 2px, #00000040 2px 3px),
+  repeating-linear-gradient(90deg, #ff000009 0 1px, #00ff0006 1px 2px, #0000ff0a 2px 3px); }
+#tv-fx i { position:absolute; left:0; right:0; top:-20%; height:18%; background:linear-gradient(#0000, #ffffff0d, #0000); animation:crt-roll 7s linear infinite; }
+
+/* bottom panel: name plate, speaker, knobs */
+.tv-panel { position:fixed; z-index:1001; left:var(--tv-side); right:var(--tv-side); bottom:0; height:calc(var(--tv-bottom) - 30px); align-items:center; gap:18px; padding:0 30px; }
+.tv-panel .name { font:italic bold 14px Georgia, serif; letter-spacing:3px; color:var(--ink); text-shadow:0 1px 3px #000; white-space:nowrap; }
+.tv-panel .speaker { flex:1; height:42%; background:repeating-linear-gradient(90deg, var(--slot) 0 3px, #0000 3px 8px); opacity:.85; }
+.tv-panel .knob { flex:none; width:34px; height:34px; border:0; border-radius:50%; background:radial-gradient(circle at 35% 30%, #eee, #6d6a66 55%, #222); box-shadow:0 2px 3px #000; }
+.tv-panel .set { display:flex; flex-direction:column; align-items:center; gap:3px; background:none; border:0; cursor:pointer; color:var(--ink); font:bold 10px "Courier New", monospace; text-shadow:0 1px 3px #000; }
+.tv-panel .set .knob { transition:transform .25s; position:relative; }
+.tv-panel .set .knob::after { content:""; position:absolute; left:15px; top:3px; width:4px; height:12px; border-radius:2px; background:#222; }
+.tv-panel .set:hover .knob, .tv-panel .set:focus-visible .knob { transform:rotate(60deg); }
+.tv-panel .led { flex:none; width:8px; height:8px; border-radius:50%; background:#ff4b3a; box-shadow:0 0 8px #ff4b3a; }
+/* without the frame there is no knob, so a small button takes its place */
+#tv-open { position:fixed; right:14px; bottom:14px; z-index:1001; font:bold 13px "Courier New", monospace; color:#fff; background:#000c; border:2px solid #777; border-radius:6px; padding:6px 10px; cursor:pointer; }
+html.tv #tv-open { display:none; }
+@media (max-width:700px) { .tv-panel .speaker, .tv-panel .decor { display:none; } .tv-panel { padding:0 8px; justify-content:space-between; } }
+
+#tv-menu { margin:auto; width:min(380px, 92vw); border:2px solid #555a66; border-radius:14px; background:#17181d; color:#f2f2f4; padding:22px; text-shadow:none; }
+#tv-menu::backdrop { background:#000a; }
+#tv-menu h2 { padding:0; margin-bottom:14px; font-size:20px; }
+#tv-menu label { display:flex; justify-content:space-between; align-items:center; padding:9px 0; cursor:pointer; }
+#tv-menu input { width:20px; height:20px; accent-color:#e8a33d; }
+#tv-menu fieldset { border:0; margin-top:8px; }
+#tv-menu legend { color:#a9abb3; font-size:13px; padding-bottom:4px; }
+#tv-menu .swatch { width:44px; height:24px; border-radius:6px; border:2px solid #fff5; margin-left:auto; margin-right:12px; }
+#tv-menu .done { display:block; margin:16px 0 0 auto; background:#fff; color:#000; border:0; border-radius:6px; padding:8px 22px; font-weight:600; cursor:pointer; }
+
+@keyframes crt-roll { to { top:110% } }
+@keyframes crt-flicker { 50% { background-color:#0000000a } }
+@media (prefers-reduced-motion:reduce) { #tv-fx i { display:none; } #tv-fx { animation:none; } }
+</style>
+
+<div class="tv-block t"></div><div class="tv-block b"></div><div class="tv-block l"></div><div class="tv-block r"></div>
+<div id="tv-case" aria-hidden="true">
+  <div class="board">
+    <b style="left:calc(var(--tv-side) * .6);top:22%;width:34px;height:96px"></b><b style="left:calc(var(--tv-side) * .62);top:58%;width:44px;height:44px"></b>
+    <b style="right:calc(var(--tv-side) * .6);top:34%;width:44px;height:64px"></b><b style="right:calc(var(--tv-side) * .62);top:68%;width:34px;height:80px"></b>
+  </div>
+  <div class="shell"></div>
+  <span class="screw" style="left:calc(var(--tv-side) / 2 + 16px);top:14px"></span><span class="screw" style="right:calc(var(--tv-side) / 2 + 16px);top:14px"></span>
+  <span class="screw" style="left:calc(var(--tv-side) / 2 + 16px);bottom:14px"></span><span class="screw" style="right:calc(var(--tv-side) / 2 + 16px);bottom:14px"></span>
+  <div class="wall l"></div><div class="wall r"></div>
+</div>
+<div id="tv-fx" aria-hidden="true"><i></i></div>
+<div class="tv-panel">
+  <span class="name">CLASSICS ARCADE</span><span class="speaker"></span>
+  <button type="button" class="set" aria-label="Visual settings"><span class="knob"></span>SETTINGS</button>
+  <span class="knob decor"></span><span class="led"></span>
+</div>
+<button id="tv-open" type="button">&#9881; Settings</button>
+<dialog id="tv-menu" aria-labelledby="tv-menu-title">
+  <h2 id="tv-menu-title">Visual settings</h2>
+  <label>TV frame <input type="checkbox" id="opt-tv"></label>
+  <label>CRT screen effect <input type="checkbox" id="opt-crt"></label>
+  <fieldset><legend>TV style</legend>
+    <label>Classic brown <span class="swatch" style="background:#5a422c"></span><input type="radio" name="tv-style" value="brown"></label>
+    <label>Handheld purple <span class="swatch" style="background:#5b3f99"></span><input type="radio" name="tv-style" value="grape"></label>
+    <label>See-through <span class="swatch" style="background:linear-gradient(120deg, #cfe0f2aa, #14603a)"></span><input type="radio" name="tv-style" value="clear"></label>
+  </fieldset>
+  <button type="button" class="done">Done</button>
+</dialog>
+<script>
+{
+  const root = document.documentElement, menu = document.getElementById("tv-menu");
+  const tv = document.getElementById("opt-tv"), crt = document.getElementById("opt-crt");
+  const styles = [...menu.querySelectorAll("[name=tv-style]")];
+  const off = localStorage.crt === "off"; // the earlier single switch
+  tv.checked = (localStorage.tvFrame || (off ? "off" : "on")) === "on";
+  crt.checked = (localStorage.crtFx || (off ? "off" : "on")) === "on";
+  (styles.find(r => r.value === localStorage.tvStyle) || styles[0]).checked = true;
+
+  // The circuit board must not cover the picture: cut a rounded hole where the screen is.
+  const hole = [], corner = (x, y, from) => {
+    for (let a = from; a <= from + 90; a += 15) {
+      const r = a * Math.PI / 180, dx = (46 * Math.cos(r)).toFixed(1), dy = (38 * Math.sin(r)).toFixed(1);
+      hole.push(`calc(${x} + ${dx}px) calc(${y} + ${dy}px)`);
+    }
+  };
+  const left = "var(--tv-side) + 46px", right = "100% - var(--tv-side) - 46px", top = "var(--tv-top) + 38px", bottom = "100% - var(--tv-bottom) - 38px";
+  corner(left, top, 180); corner(right, top, 270); corner(right, bottom, 0); corner(left, bottom, 90);
+  document.querySelector("#tv-case .board").style.clipPath = `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ${hole.join(",")}, ${hole[0]}, 0 0)`;
+
+  const apply = () => {
+    root.classList.toggle("tv", tv.checked);
+    root.classList.toggle("crt", crt.checked);
+    root.dataset.style = styles.find(r => r.checked).value;
+  };
+  menu.onchange = () => {
+    apply();
+    localStorage.tvFrame = tv.checked ? "on" : "off";
+    localStorage.crtFx = crt.checked ? "on" : "off";
+    localStorage.tvStyle = root.dataset.style;
+  };
+  for (const button of document.querySelectorAll(".tv-panel .set, #tv-open")) button.onclick = () => menu.showModal();
+  menu.querySelector(".done").onclick = () => menu.close();
+  menu.onclick = e => { if (e.target === menu) { const r = menu.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) menu.close(); } };
+  menu.onkeydown = e => e.stopPropagation(); // keep arrows and typing from moving the games behind
+  apply();
+}
+</script>

@@ -6,682 +6,328 @@
 <title>Classics Arcade</title>
 <style>
 * { box-sizing:border-box; margin:0; padding:0; }
-html,body { height:100%; overflow:hidden; background:#0b0618; color:#fff; font:14px/1.4 "Trebuchet MS", sans-serif; }
-canvas { display:block; touch-action:none; }
-#bar { position:fixed; left:50%; bottom:10px; transform:translateX(-50%); display:flex; gap:8px; flex-wrap:wrap; justify-content:center; width:max-content; max-width:96vw; }
-button, #search { font:inherit; color:#fff; border:2px solid #ff4fc3; background:#1a0a24dd; border-radius:20px; padding:6px 14px; }
-button { cursor:pointer; }
-button:focus-visible, #search:focus { outline:3px solid #ffe14d; }
-#search { width:170px; }
-#status { position:fixed; top:8px; left:50%; transform:translateX(-50%); background:#1a0a24ee; padding:6px 14px; border-radius:8px; max-width:90vw; text-align:center; }
-#status:empty { display:none; }
-#ui { position:fixed; inset:0; display:grid; grid-template-columns:230px minmax(0,1fr); grid-template-rows:auto minmax(0,1fr); gap:12px; padding:14px; background:#0b0618b8; font-size:16px; }
-.room #ui, body:not(.room) #bar { display:none; }
-header { grid-column:1 / -1; display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
-header h1 { font:italic 900 24px "Arial Black", sans-serif; text-shadow:0 0 12px #ff4fc3; margin-right:8px; }
-header #search { flex:1; min-width:180px; font-size:20px; padding:10px 20px; }
-#side { overflow-y:auto; display:flex; flex-direction:column; gap:6px; }
-#side button { display:flex; align-items:center; gap:10px; text-align:left; border-radius:10px; border-color:transparent; padding:9px 12px; font-weight:bold; }
-#side button i { width:12px; height:22px; border-radius:3px; flex:none; }
-#side button span { flex:1; }
-#side button small { opacity:.7; }
-#side button[aria-current=true] { background:#f0149c; border-color:#fff; }
-#content { overflow-y:auto; padding:4px; }
-#heading { font-size:22px; margin-bottom:10px; }
-#grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(170px,1fr)); gap:14px; }
-.card { position:relative; }
-.card .go { display:flex; flex-direction:column; width:100%; height:100%; padding:0; border-radius:12px; border:3px solid #ffffff26; overflow:hidden; background:#1d1030; text-align:left; }
-.card .art { height:165px; display:flex; align-items:center; justify-content:center; font-size:38px; color:#fff0; }
-.card .art img { width:100%; height:100%; object-fit:contain; padding:6px; background:#0b0618; }
-.card b { padding:8px 10px 2px; font-size:16px; line-height:1.25; }
-.card small { padding:0 10px 9px; color:#2ee6d6; margin-top:auto; }
-.card.locked .art { filter:grayscale(.8) brightness(.6); }
-.card.locked small { color:#ffe14d; }
-.card.sel .go, .card .go:hover { border-color:#ffe14d; }
-.card.sel .art, .card .go:hover .art { color:#fff; text-shadow:0 2px 8px #000; }
-.card .star { position:absolute; top:6px; right:6px; width:34px; height:34px; padding:0; border:0; font-size:19px; background:#000a; }
-.card .star[aria-pressed=true] { color:#ffe14d; }
-#loading { position:fixed; inset:0; display:none; place-content:center; justify-items:center; gap:0; background:#0b0618e6; font:900 26px "Arial Black", sans-serif; text-align:center; padding:20px; }
-#loading.on { display:grid; }
-#cart { width:150px; height:130px; border-radius:10px 10px 0 0; border:8px solid #fff3; animation:drop .9s cubic-bezier(.6,0,.9,.6) forwards; }
-#slot { width:220px; height:34px; border-radius:8px; background:#8b8798; border-top:10px solid #1b1820; position:relative; margin-bottom:18px; }
-@keyframes drop { from { transform:translateY(-140px) rotate(-12deg) } to { transform:translateY(34px) } }
-#status { z-index:2; }
-@media (max-width:700px) { #ui { grid-template-columns:minmax(0,1fr); grid-template-rows:auto auto minmax(0,1fr); } #side { flex-direction:row; overflow-x:auto; } #side button { flex:none; } header h1 { display:none; } }
+body { background:#101114; color:#f2f2f4; font:16px/1.4 "Segoe UI", system-ui, sans-serif; padding-bottom:60px; }
+button, input, select { font:inherit; color:inherit; }
+button { cursor:pointer; border:0; background:none; }
+:focus-visible { outline:3px solid #fff; outline-offset:2px; }
+header { display:flex; flex-wrap:wrap; align-items:center; gap:10px 24px; padding:14px 4vw; background:#101114f2; }
+header b { font-size:20px; letter-spacing:4px; color:#e8a33d; }
+header button { color:#a9abb3; }
+header button[aria-current=true] { color:#fff; font-weight:600; }
+#search { background:#1c1e23; border:1px solid #34373f; border-radius:6px; padding:7px 12px; }
+#search { margin-left:auto; width:min(280px,100%); }
+#systems { display:flex; flex-wrap:wrap; gap:8px; width:100%; }
+#systems button { text-align:left; padding:6px 12px; border-radius:8px; border:1px solid #454954; background:#1c1e23; color:#fff; line-height:1.25; }
+#systems button small { display:block; font-size:11px; color:#a9abb3; }
+#systems button.off { border-color:#24262c; background:#15161a; color:#666a73; }
+#systems button.off small { color:#666a73; }
+#systems button[aria-current=true] { border-color:#fff; outline:1px solid #fff; }
+#hero { margin:8px 4vw 0; border-radius:14px; min-height:270px; display:flex; flex-direction:column; justify-content:flex-end; align-items:flex-start; gap:10px; padding:32px; }
+#hero small { color:#d5d6da; text-transform:uppercase; letter-spacing:2px; font-size:12px; }
+#hero h1 { font-size:clamp(28px,4vw,48px); line-height:1.1; max-width:800px; }
+.actions { display:flex; gap:10px; }
+.actions button { border-radius:6px; padding:10px 26px; font-weight:600; background:#ffffff2e; }
+.actions button.primary { background:#fff; color:#000; }
+section { margin-top:26px; }
+h2 { display:flex; align-items:baseline; gap:14px; font-size:19px; font-weight:600; padding:0 4vw; }
+h2 small { font-size:13px; font-weight:400; color:#e8a33d; }
+h2 button { font-size:13px; color:#a9abb3; margin-left:auto; }
+.wrap { position:relative; }
+.row { display:flex; gap:10px; overflow-x:auto; scroll-behavior:smooth; scrollbar-width:none; padding:10px 4vw; scroll-padding:0 4vw; }
+.arrow { position:absolute; top:10px; bottom:10px; width:4vw; min-width:34px; background:#101114cc; font-size:30px; opacity:0; z-index:2; }
+.wrap:hover .arrow, .arrow:focus-visible { opacity:1; }
+.arrow.left { left:0; } .arrow.right { right:0; }
+.grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(160px,1fr)); gap:14px; padding:12px 4vw; }
+.tile { position:relative; flex:0 0 172px; transition:transform .15s; }
+.grid .tile { flex:none; }
+.tile:hover, .tile:focus-within { transform:scale(1.06); z-index:1; }
+.tile .go { display:flex; flex-direction:column; justify-content:flex-end; width:100%; aspect-ratio:3/4; border-radius:8px; overflow:hidden; text-align:left; padding:12px; position:relative; }
+.tile img { position:absolute; }
+.tile span, .tile em { position:relative; text-shadow:0 1px 4px #000; }
+.tile span { font-weight:600; line-height:1.25; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; flex:none; }
+.tile em { font-style:normal; font-size:12px; color:#c9cbd1; margin-top:4px; }
+.tile img { inset:8px 8px 78px; width:calc(100% - 16px); height:calc(100% - 86px); object-fit:contain; }
+.ribbon { position:absolute; top:14px; left:-34px; width:128px; transform:rotate(-45deg); background:#ff3d8b; color:#fff; text-align:center; font-size:10px; font-weight:800; letter-spacing:1px; padding:3px 0; box-shadow:0 2px 6px #000a; }
+.tile.locked .go { filter:saturate(.3) brightness(.7); }
+.star { position:absolute; top:6px; right:6px; width:32px; height:32px; border-radius:50%; background:#000a; opacity:0; }
+.tile:hover .star, .tile:focus-within .star, .star[aria-pressed=true] { opacity:1; }
+.star[aria-pressed=true] { color:#e8a33d; }
+.filters { display:flex; flex-wrap:wrap; gap:10px; align-items:center; padding:12px 4vw 0; }
+.filters input, .filters select { background:#1c1e23; border:1px solid #34373f; border-radius:6px; padding:7px 12px; }
+.filters input { width:min(320px,100%); }
+.filters button { white-space:nowrap; } .filters button { border:1px solid #34373f; border-radius:20px; padding:6px 14px; color:#c9cbd1; }
+.filters button[aria-pressed=true] { background:#fff; border-color:#fff; color:#000; }
+.empty { padding:30px 4vw; color:#a9abb3; }
+#toast { position:fixed; bottom:20px; left:50%; transform:translateX(-50%); background:#fff; color:#000; padding:12px 20px; border-radius:8px; font-weight:600; width:max-content; max-width:90vw; z-index:9; }
+#toast:empty { display:none; }
+@media (hover:none) { .star { opacity:1; } }
+@media (prefers-reduced-motion:reduce) { * { transition:none !important; scroll-behavior:auto !important; } }
 </style>
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js"}}</script>
 </head>
 <body>
-<div id="status" role="status">Switching the lights on...</div>
-<div id="ui">
-  <header>
-    <h1>Classics Arcade</h1>
-    <input id="search" type="search" placeholder="Type to find any game..." aria-label="Search all games" autocomplete="off">
-    <button id="random">&#127922; Surprise me</button>
-    <button id="look">Look around the room</button>
-    <button id="sound"></button>
-    <button id="rescan">Rescan</button>
-  </header>
-  <nav id="side" aria-label="Consoles"></nav>
-  <main id="content"><h2 id="heading"></h2><div id="grid"></div></main>
-</div>
-<div id="bar">
-  <button id="back">&#8592; Back to games</button>
-  <button id="play">&#9654; Play</button>
-  <button id="fav">&#9733; Favorite (F)</button>
-  <button id="lean">Lean in (Z)</button>
-</div>
-<div id="loading" role="status"><div id="cart"></div><div id="slot"></div><div id="loadname"></div></div>
-<script type="module">
-const $ = id => document.getElementById(id);
-addEventListener("error", e => $("status").textContent = "Something broke: " + e.message);
-let THREE;
-try { THREE = await import("three"); }
-catch { $("status").textContent = "The 3D library could not load. Check your internet connection and reload."; throw new Error("no three.js"); }
-
+<header>
+  <b>CLASSICS ARCADE</b>
+  <button id="home">Home</button>
+  <button id="list">My List</button>
+  <input id="search" type="search" placeholder="Search games" aria-label="Search games" autocomplete="off">
+  <button id="rescan">Rescan</button>
+  <nav id="systems" aria-label="All systems"></nav>
+</header>
+<main id="main"><p class="empty">Loading your games...</p></main>
+<div id="toast" role="status"></div>
+<script>
 const TOKEN = "__TOKEN__";
-const store = (key, fallback) => { try { return JSON.parse(localStorage[key]); } catch { return fallback; } };
+const $ = id => document.getElementById(id);
+const store = (key, fallback) => { try { return JSON.parse(localStorage[key]) ?? fallback; } catch { return fallback; } };
 const save = (key, value) => localStorage[key] = JSON.stringify(value);
-const COLORS = { nes:"#b8332f", snes:"#7a5cc8", n64:"#2f8d55", gb:"#6d7d40", gbc:"#d03a86", gba:"#4152d0", nds:"#3f7f9f",
-  genesis:"#30303c", ps1:"#7c7c88", ps2:"#2449a8", gc:"#6a45b8" };
+let lib = { games:[], systems:{} }, view = "home", favs = new Set(store("favs", [])), recent = store("recent", []), featured;
 
-let lib = { games:[], systems:{} }, tab = store("tab", "all"), shown = [], sel = 0, top = 0;
-let favs = new Set(store("favs", [])), recent = store("recent", []), muted = store("muted", false), audio;
-let message = "", lean = false;
-
-/* ---------- room ---------- */
-const renderer = new THREE.WebGLRenderer({ antialias:true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-document.body.prepend(renderer.domElement);
-const scene = new THREE.Scene();
-scene.background = new THREE.Color("#0b0618");
-const camera = new THREE.PerspectiveCamera(40, 1, .1, 200);
-
-const mat = (color, extra) => new THREE.MeshStandardMaterial({ color, roughness:.65, flatShading:true, ...extra });
-const PINK = mat("#f0149c", { roughness:.35 }), BEIGE = mat("#e6d9b4"), BEIGE2 = mat("#cdbf98"), DARK = mat("#2a2530"), WOOD = mat("#b97b58");
-
-function add(geo, material, x, y, z, parent = scene) {
-  const m = new THREE.Mesh(geo, material);
-  m.position.set(x, y, z);
-  m.castShadow = m.receiveShadow = true;
-  parent.add(m);
-  return m;
+function el(tag, cls, text) {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text != null) node.textContent = text;
+  return node;
 }
-const box = (w, h, d, material, x, y, z, parent) => add(new THREE.BoxGeometry(w, h, d), material, x, y, z, parent);
-const cyl = (a, b, h, material, x, y, z, parent, sides = 10) => add(new THREE.CylinderGeometry(a, b, h, sides), material, x, y, z, parent);
-const group = (x, y, z, turn = 0) => { const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = turn; scene.add(g); return g; };
+function button(cls, text, onclick) { const b = el("button", cls, text); b.onclick = onclick; return b; }
+const ready = g => !!lib.systems[g.system].emulator;
+const hue = text => [...text].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
+const backdrop = (g, angle) => `linear-gradient(${angle}deg, hsl(${hue(g.system + "x")} 42% 34%), hsl(${(hue(g.system + "x") + hue(g.title) % 50) % 360} 40% 13%))`;
+const favorites = () => lib.games.filter(g => favs.has(g.id));
+const played = () => recent.map(id => lib.games.find(g => g.id === id)).filter(Boolean);
+const systemsWithGames = () => Object.keys(lib.systems).filter(s => lib.games.some(g => g.system === s))
+  .sort((a, b) => !!lib.systems[b].emulator - !!lib.systems[a].emulator);
 
-function surface(w, h) {
-  const canvas = document.createElement("canvas");
-  canvas.width = w; canvas.height = h;
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
-  return { canvas, ctx:canvas.getContext("2d"), texture };
+function tile(g) {
+  const system = lib.systems[g.system], box = el("div", "tile" + (ready(g) ? "" : " locked"));
+  const go = button("go", null, () => play(g));
+  go.dataset.id = g.id;
+  go.style.background = backdrop(g, 160);
+  if (g.cover) { const img = el("img"); img.src = "/cover/" + g.id; img.loading = "lazy"; img.alt = ""; go.append(img); }
+  go.append(el("span", "", g.title), el("em", "", ready(g) ? system.short : system.short + " \u00b7 needs " + system.suggest));
+  if (g.fan) go.append(el("i", "ribbon", "FAN-MADE"));
+  const star = button("star", favs.has(g.id) ? "\u2605" : "\u2606", () => toggle(g));
+  star.setAttribute("aria-pressed", favs.has(g.id));
+  star.setAttribute("aria-label", "My List: " + g.title);
+  box.append(go, star);
+  return box;
 }
-const glow = s => new THREE.MeshBasicMaterial({ map:s.texture });
 
-// walls, desk, floor
-box(30, 22, .4, mat("#2a1420"), 0, 3, -3.9);
-box(.4, 22, 20, mat("#4a2222"), 10.6, 3, 4);
-box(.4, 22, 20, mat("#33182c"), -10.6, 3, 4);
-box(30, .4, 24, mat("#1a0f22"), 0, -7, 4);
-box(21, .45, 6.4, WOOD, 0, -.23, -.5);
-for (const x of [-10, -3.4, 4, 10]) box(.4, 6.6, .4, WOOD, x, -3.7, 2.3);
-
-// neon strip and shelf
-box(21, .22, .22, new THREE.MeshBasicMaterial({ color:"#ff3fd0" }), 0, 11.95, -3.4);
-box(17, .25, 1.5, PINK, 0, 9.2, -2.95);
-box(17, .3, 1.7, PINK, 0, 6.85, -2.85);
-
-// monitor: beige CRT whose front face is a live canvas
-function monitor(x, y, z, turn, w, h, screen) {
-  const g = group(x, y, z, turn);
-  box(w + .9, h + .9, .5, BEIGE, 0, 0, 0, g);
-  box(w + .3, h + .3, 1.9, BEIGE2, 0, 0, -1.1, g);
-  box(w + .1, h + .1, .1, DARK, 0, 0, .23, g);
-  const face = add(new THREE.PlaneGeometry(w, h), glow(screen), 0, 0, .29, g);
-  face.castShadow = face.receiveShadow = false;
-  const base = y - (h + .9) / 2;
-  box(w * .35, .3, 1.4, BEIGE2, 0, -(y - base) - .15, -.5, g);
-  box(w * .95, base - .3, 2.2, BEIGE, 0, -y + (base - .3) / 2, -.5, g);
-  box(w * .25, .12, .05, DARK, w * .2, -y + (base - .3) / 2, .62, g);
-  return face;
+function row(title, games, target, note) {
+  const section = el("section"), heading = el("h2", "", title), wrap = el("div", "wrap"), strip = el("div", "row");
+  if (note) heading.append(el("small", "", note));
+  if (target) heading.append(button("", "See all " + games.length + " \u203a", () => go(target)));
+  strip.append(...games.slice(0, 30).map(tile));
+  const slide = d => () => strip.scrollBy({ left:d * strip.clientWidth * .85 });
+  const left = button("arrow left", "\u2039", slide(-1)), right = button("arrow right", "\u203a", slide(1));
+  left.setAttribute("aria-label", "Scroll left"); right.setAttribute("aria-label", "Scroll right");
+  wrap.append(left, strip, right);
+  section.append(heading, wrap);
+  return section;
 }
-const main = surface(1024, 768), info = surface(720, 540), doodle = surface(360, 270);
-const mainFace = monitor(-.2, 3.68, -.7, 0, 6.6, 4.95, main);
-const tv = group(6.2, 2.85, -.5, -.36);
-const SHELL = mat("#3a3540"), TRIM = mat("#1b1820"), CHROME = mat("#c9c9d4", { roughness:.25 });
-box(5, 3.5, 1, SHELL, 0, 0, -.25, tv);
-box(3.8, 2.7, 1.4, SHELL, -.3, 0, -1.4, tv);
-box(3.95, 3, .2, TRIM, -.37, 0, .3, tv);
-const infoFace = add(new THREE.PlaneGeometry(3.6, 2.7), glow(info), -.37, 0, .41, tv);
-infoFace.castShadow = infoFace.receiveShadow = false;
-for (const y of [.95, .3]) cyl(.22, .22, .2, CHROME, 2.05, y, .3, tv).rotation.x = Math.PI / 2;
-for (let i = 0; i < 6; i++) box(.55, .07, .05, TRIM, 2.05, -.35 - i * .18, .27, tv);
-for (const side of [-1, 1]) cyl(.03, .03, 2, CHROME, side * .55, 2.6, -.5, tv, 5).rotation.z = -side * .6;
-box(4.6, 1.1, 2.2, WOOD, 0, -2.3, -.5, tv);
 
-const deck = group(5.6, 0, 1.55, -.3);
-box(2.5, .6, 1.5, mat("#8b8798"), 0, .3, 0, deck);
-box(1.45, .08, .5, TRIM, 0, .63, -.15, deck);
-box(.35, .14, .25, PINK, -.75, .65, .45, deck);
-box(.35, .14, .25, mat("#2fd3c8"), .75, .65, .45, deck);
-
-// fairy lights and a rug
-["#ffd83d","#2fd3c8","#ff4fc3"].forEach((color, k) => {
-  const material = new THREE.MeshBasicMaterial({ color });
-  for (let x = -10 + k * .8; x <= 10; x += 2.4) add(new THREE.SphereGeometry(.13, 6, 5), material, x, 12.25 + Math.sin(x * 1.3) * .15, -3.4);
-});
-cyl(7, 7, .06, mat("#5b2a86"), 0, -6.75, 3, scene, 24);
-cyl(5, 5, .08, mat("#2fd3c8"), 0, -6.73, 3, scene, 24);
-cyl(3, 3, .1, mat("#f0149c"), 0, -6.71, 3, scene, 24);
-
-// the old terminal on the left, with two disk drives
-const term = group(-6.9, 0, -.3, .42);
-box(5.2, 3.1, 2, BEIGE, 0, 1.65, -.3, term);
-box(2.5, 2.1, .1, DARK, -1.05, 1.9, .72, term);
-add(new THREE.PlaneGeometry(2.3, 1.72), glow(doodle), -1.05, 1.9, .79, term);
-box(1.8, 2.4, .1, mat("#5c5866"), 1.4, 1.75, .72, term);
-for (const y of [2.4, 1.2]) box(1.45, .14, .1, DARK, 1.4, y, .8, term);
-
-function keyboard(x, z, turn, w) {
-  const g = group(x, .14, z, turn);
-  box(w, .24, 1.35, BEIGE, 0, 0, 0, g);
-  const n = Math.floor(w / .3) - 1;
-  for (let r = 0; r < 4; r++) for (let i = 0; i < n; i++) box(.23, .12, .23, BEIGE2, -w / 2 + .3 + i * .3, .17, -.45 + r * .3, g);
+function grid(title, games, emptyText, note) {
+  const section = el("section"), heading = el("h2", "", title), box = el("div", "grid");
+  if (note) heading.append(el("small", "", note));
+  box.append(...games.map(tile));
+  section.append(heading, games.length ? box : el("p", "empty", emptyText));
+  return section;
 }
-keyboard(-.4, 1.65, 0, 5);
-keyboard(-6.5, 2.1, .42, 3.6);
-box(.7, .3, 1, BEIGE, 3.1, .15, 1.8);
 
-// pink desk lamp
-const lamp = group(-4.45, 0, .7);
-cyl(.65, .75, .3, PINK, 0, .15, 0, lamp);
-cyl(.06, .06, 2.7, DARK, 0, 1.5, 0, lamp, 6);
-const hood = group(-4.45, 3.05, .8); hood.rotation.set(-.35, 0, -.35);
-cyl(.3, .85, .9, PINK, 0, 0, 0, hood);
-cyl(.28, .28, .3, PINK, 0, .55, 0, hood);
-add(new THREE.SphereGeometry(.35, 10, 8), new THREE.MeshBasicMaterial({ color:"#fff6d8" }), 0, -.45, 0, hood).castShadow = false;
+// Search, filters and sorting for one system's full list.
+const fresh = () => ({ text:"", show:"all", letter:"", sort:"az" });
+let filter = fresh();
+const firstLetter = g => /^[a-z]/i.test(g.title) ? g.title[0].toUpperCase() : "#";
 
-// pink swivel chair
-const chair = group(-8.5, 1, 3.9, .6);
-const back = cyl(1.25, 1.05, 3.1, PINK, 0, -.9, 0, chair, 8); back.scale.z = .35;
-box(2.6, .5, 2.2, PINK, 0, -2.8, -.8, chair);
-cyl(.18, .18, 2.2, DARK, 0, -4.1, -.6, chair);
-for (const side of [-1, 1]) box(.35, .25, 1.8, DARK, side * 1.55, -2, -.7, chair);
-
-// mug and a stack of discs
-cyl(.42, .36, .95, mat("#2fd3c8"), 3.6, .48, .3);
-["#f0149c","#2fd3c8","#ffd83d","#7a5cc8"].forEach((c, i) => box(1.3, .14, 1.15, mat(c), 9, .07 + i * .15, 1.2).rotation.y = i * .12 - .2);
-
-// original posters
-function poster(w, h, x, y, z, turn, paint) {
-  const s = surface(Math.round(w * 140), Math.round(h * 140)), c = s.ctx;
-  paint(c, s.canvas.width, s.canvas.height);
-  const g = group(x, y, z, turn);
-  box(w + .2, h + .2, .08, DARK, 0, 0, 0, g);
-  add(new THREE.PlaneGeometry(w, h), mat("#fff", { map:s.texture, emissive:"#fff", emissiveMap:s.texture, emissiveIntensity:.25 }), 0, 0, .06, g);
+function filtered(all) {
+  const text = filter.text.trim().toLowerCase();
+  const order = g => recent.includes(g.id) ? recent.indexOf(g.id) : Infinity;
+  const found = all.filter(g => g.title.toLowerCase().includes(text)
+    && (!filter.letter || firstLetter(g) === filter.letter)
+    && (filter.show === "all" || (filter.show === "list" ? favs.has(g.id) : filter.show === "fan" ? g.fan : filter.show === "played" ? recent.includes(g.id) : !recent.includes(g.id))));
+  found.sort((a, b) => a.title.localeCompare(b.title, undefined, { numeric:true }));
+  if (filter.sort === "za") found.reverse();
+  if (filter.sort === "recent") found.sort((a, b) => order(a) === order(b) ? 0 : order(a) - order(b));
+  return found;
 }
-function words(c, text, x, y, size, fill, stroke = "#fff") {
-  c.font = `italic 900 ${size}px "Arial Black", Impact, sans-serif`;
-  c.textAlign = "center"; c.lineWidth = size / 7; c.strokeStyle = stroke; c.lineJoin = "round";
-  c.strokeText(text, x, y); c.fillStyle = fill; c.fillText(text, x, y);
+
+function select(label, choices, key, update) {
+  const node = el("select"); node.id = "f-" + key; node.setAttribute("aria-label", label);
+  for (const [value, text] of choices) { const option = el("option", "", text); option.value = value; node.append(option); }
+  node.value = filter[key];
+  node.onchange = () => { filter[key] = node.value; update(); };
+  return node;
 }
-function star(c, x, y, r, fill, points = 5) {
-  c.beginPath();
-  for (let i = 0; i < points * 2; i++) {
-    const a = i * Math.PI / points - Math.PI / 2, d = i % 2 ? r * .45 : r;
-    c.lineTo(x + Math.cos(a) * d, y + Math.sin(a) * d);
+
+function systemPage(id) {
+  const system = lib.systems[id], all = lib.games.filter(g => g.system === id);
+  const note = system.emulator ? "" : "Install " + system.suggest + " to play";
+  if (!all.length) return [grid(system.name, all, "No " + system.name + " games were found in your folders.", note)];
+  const bar = el("div", "filters"), results = el("div");
+  const update = () => {
+    const found = filtered(all);
+    const count = found.length === all.length ? all.length + " games" : found.length + " of " + all.length;
+    results.replaceChildren(grid(system.name + " \u00b7 " + count, found, "Nothing matches those filters.", note));
+    for (const chip of bar.querySelectorAll("button[data-show]")) chip.setAttribute("aria-pressed", chip.dataset.show === filter.show);
+  };
+  const search = el("input"); search.id = "f-text"; search.type = "search"; search.value = filter.text;
+  search.placeholder = "Search " + system.name; search.setAttribute("aria-label", search.placeholder); search.autocomplete = "off";
+  search.oninput = () => { filter.text = search.value; update(); };
+  bar.append(search);
+  for (const [value, text] of [["all", "All"], ["list", "My List"], ["played", "Recently played"], ["new", "Not played lately"], ["fan", "Fan-made"]]) {
+    const chip = button("", text, () => { filter.show = value; update(); });
+    chip.dataset.show = value;
+    bar.append(chip);
   }
-  c.fillStyle = fill; c.fill();
-}
-poster(3.4, 4.3, -6.5, 4.3, -3.6, 0, (c, w, h) => {
-  const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, "#ffd6ef"); g.addColorStop(1, "#ff7ac8");
-  c.fillStyle = g; c.fillRect(0, 0, w, h);
-  for (let i = 0; i < 40; i++) star(c, (i * 137) % w, (i * 223) % h, 8 + i % 4 * 6, i % 3 ? "#fff" : "#b06cff", 4);
-  star(c, w / 2, h * .55, w * .34, "#ffe14d");
-  c.fillStyle = "#3a1040";
-  for (const x of [-1, 1]) { c.beginPath(); c.arc(w / 2 + x * 34, h * .53, 13, 0, 7); c.fill(); }
-  c.beginPath(); c.arc(w / 2, h * .57, 30, .2, Math.PI - .2); c.lineWidth = 9; c.strokeStyle = "#3a1040"; c.stroke();
-  words(c, "starpop", w / 2, h * .17, 92, "#ff2f9e");
-  words(c, "WORLD TOUR '97", w / 2, h * .92, 34, "#7b2cbf");
-});
-poster(3, 2.6, 6.3, 5.15, -3.6, 0, (c, w, h) => {
-  c.fillStyle = "#14062e"; c.fillRect(0, 0, w, h);
-  const g = c.createLinearGradient(0, h * .15, 0, h * .65); g.addColorStop(0, "#ffe14d"); g.addColorStop(1, "#ff2f7e");
-  c.fillStyle = g; c.beginPath(); c.arc(w / 2, h * .62, h * .4, Math.PI, 0); c.fill();
-  c.strokeStyle = "#2ee6d6"; c.lineWidth = 3;
-  for (let i = 0; i < 6; i++) { const y = h * .62 + i * i * 4.5; c.beginPath(); c.moveTo(0, y); c.lineTo(w, y); c.stroke(); }
-  for (let i = -5; i <= 5; i++) { c.beginPath(); c.moveTo(w / 2 + i * 18, h * .62); c.lineTo(w / 2 + i * 110, h); c.stroke(); }
-  words(c, "NEON DRIVE", w / 2, h * .2, 52, "#ff4fc3", "#14062e");
-});
-poster(3.2, 4.4, 10.35, 4.4, .6, -Math.PI / 2, (c, w, h) => {
-  c.fillStyle = "#101010"; c.fillRect(0, 0, w, h);
-  star(c, w / 2, h * .52, w * .62, "#d9261c", 14);
-  star(c, w / 2, h * .52, w * .3, "#ffb020", 9);
-  words(c, "MONSTER", w / 2, h * .2, 68, "#ffe14d", "#000");
-  words(c, "NIGHT II", w / 2, h * .86, 68, "#ffe14d", "#000");
-});
-
-// doodle screen: green pixel eye
-{
-  const c = doodle.ctx;
-  c.fillStyle = "#063a2a"; c.fillRect(0, 0, 360, 270);
-  c.fillStyle = "#5dffb0";
-  for (let y = 0; y < 270; y += 9) for (let x = 0; x < 360; x += 9) {
-    const lid = Math.abs(y - 135) < 90 * (1 - ((x - 180) / 165) ** 2), d = Math.hypot(x - 180, y - 135);
-    if (lid && d > 62 || d < 58 && d > 26 && (x + y) % 18 || d < 10) c.fillRect(x, y, 7, 7);
-  }
+  const letters = [...new Set(all.map(firstLetter))].sort();
+  bar.append(select("Starting letter", [["", "Any letter"], ...letters.map(l => [l, "Starts with " + l])], "letter", update),
+    select("Sort by", [["az", "Title A\u2013Z"], ["za", "Title Z\u2013A"], ["recent", "Recently played first"]], "sort", update),
+    button("", "Clear", () => { filter = fresh(); render(); }));
+  update();
+  return [bar, results];
 }
 
-// lights
-scene.add(new THREE.HemisphereLight("#ffd9f2", "#2a1440", 1.25));
-const sun = new THREE.DirectionalLight("#fff0e0", 1.3);
-sun.position.set(3, 12, 11); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
-Object.assign(sun.shadow.camera, { left:-14, right:14, top:14, bottom:-10 });
-scene.add(sun);
-const bulb = new THREE.PointLight("#ffd9a0", 22, 0, 1.8); bulb.position.set(-4, 2.4, 1.45); scene.add(bulb);
-const neon = new THREE.PointLight("#ff2fc0", 45, 0, 1.8); neon.position.set(0, 11.2, -1.5); scene.add(neon);
-
-/* ---------- cartridges on the shelf (console picker) ---------- */
-const carts = group(0, 0, 0);
-function buildCarts() {
-  for (const c of [...carts.children]) { c.material.forEach(m => m.map?.dispose()); c.geometry.dispose(); carts.remove(c); }
-  const ids = tabIds(), step = Math.min(1.22, 16.4 / ids.length), names = { all:"ALL", fav:"\u2605FAV", recent:"LAST" };
-  ids.forEach((id, i) => {
-    const system = lib.systems[id], s = surface(128, 192), c = s.ctx;
-    const color = system ? COLORS[id] || "#8a5a30" : "#d0188c";
-    c.fillStyle = color; c.fillRect(0, 0, 128, 192);
-    c.fillStyle = "#fff"; c.fillRect(10, 30, 108, 118);
-    c.fillStyle = "#1a0a24"; c.textAlign = "center"; c.font = '900 40px "Arial Black", sans-serif';
-    c.fillText(system ? system.short : names[id], 64, 90, 98);
-    c.font = "bold 26px sans-serif"; c.fillText(inTab(id).length, 64, 130);
-    if (system && !system.emulator) { c.fillStyle = "#ffe14d"; c.fillRect(10, 154, 108, 28); c.fillStyle = "#000"; c.font = "bold 18px sans-serif"; c.fillText("NO EMU", 64, 175); }
-    const side = mat(color), materials = [side, side, side, side, glow(s), side];
-    const cart = add(new THREE.BoxGeometry(step * .86, 1.55, .5), materials, (i - (ids.length - 1) / 2) * step, 7.8, -2.5, carts);
-    cart.userData.tab = id;
-  });
-  poseCarts();
-}
-function poseCarts() {
-  for (const c of carts.children) { const on = c.userData.tab === tab; c.position.y = on ? 8.15 : 7.8; c.position.z = on ? -2.05 : -2.5; }
+function hero() {
+  const playable = lib.games.filter(ready);
+  const last = played().find(ready);
+  featured ||= playable[Math.floor(Math.random() * playable.length)];
+  const g = last || lib.games.find(x => x.id === featured?.id);
+  if (!g) return el("div");
+  const box = el("div"); box.id = "hero";
+  box.style.background = `linear-gradient(0deg,#000a,transparent 70%), ${backdrop(g, 110)}`;
+  if (g.cover) box.style.background = `linear-gradient(90deg,#101114 25%,#10111433), url("/cover/${g.id}") right center / contain no-repeat, #101114`;
+  const actions = el("div", "actions");
+  actions.append(button("primary", "\u25b6 Play", () => play(g)),
+    button("", favs.has(g.id) ? "\u2713 In My List" : "+ My List", () => toggle(g)),
+    button("", "Surprise me", () => play(playable[Math.floor(Math.random() * playable.length)])));
+  box.append(el("small", "", (last ? "Jump back in \u00b7 " : "Tonight's pick \u00b7 ") + lib.systems[g.system].name + (g.fan ? " \u00b7 Fan-made" : "")), el("h1", "", g.title), actions);
+  return box;
 }
 
-let cartridge = null, flight = null;
-function removeCartridge() {
-  if (!cartridge) return;
-  scene.remove(cartridge); cartridge.geometry.dispose(); cartridge.material.forEach(m => { m.map?.dispose(); m.dispose(); });
-  cartridge = flight = null;
-}
-function insertCartridge(g) {
-  removeCartridge();
-  const color = COLORS[g.system] || "#8a5a30", s = surface(256, 220), c = s.ctx;
-  c.fillStyle = color; c.fillRect(0, 0, 256, 220);
-  c.fillStyle = "#fff"; c.fillRect(16, 16, 224, 150);
-  c.fillStyle = "#14062e"; c.textAlign = "center"; c.font = '900 30px "Arial Black", sans-serif';
-  const words_ = g.title.split(" "), lines = [""];
-  for (const word of words_) {
-    const next = (lines.at(-1) + " " + word).trim();
-    if (c.measureText(next).width > 200 && lines.at(-1)) lines.push(word); else lines[lines.length - 1] = next;
-  }
-  lines.slice(0, 3).forEach((line, i, all) => c.fillText(line, 128, 100 + (i - (all.length - 1) / 2) * 36, 210));
-  const side = mat(color);
-  cartridge = add(new THREE.BoxGeometry(1.35, 1.15, .32), [side, side, side, side, glow(s), side.clone()], 0, 0, 0);
-  const from = spine(g).position.clone();
-  const over = deck.localToWorld(new THREE.Vector3(0, 2.1, -.15)), in_ = deck.localToWorld(new THREE.Vector3(0, .95, -.15));
-  cartridge.position.copy(from);
-  cartridge.rotation.y = deck.rotation.y;
-  flight = { start:performance.now(), from, over, in_ };
-  return new Promise(done => setTimeout(done, 1100));
-}
-function fly() {
-  if (!flight) return;
-  const t = (performance.now() - flight.start) / 1000;
-  if (t < .8) {
-    const k = THREE.MathUtils.smoothstep(t / .8, 0, 1);
-    cartridge.position.lerpVectors(flight.from, flight.over, k);
-    cartridge.position.z += Math.sin(k * Math.PI) * 3;
-  } else {
-    cartridge.position.lerpVectors(flight.over, flight.in_, Math.min(1, (t - .8) / .25));
-    if (t >= 1.05) { flight = null; beep(140, .12); }
-  }
-}
-
-/* ---------- game shelf: spines of what is on the current console's shelf ---------- */
-const SPINES = 24, SPINE_W = .69, spines = group(0, 0, 0), spineCache = new Map();
-function spine(g) {
-  if (spineCache.has(g.id)) return spineCache.get(g.id);
-  const s = surface(72, 232), c = s.ctx;
-  const shade = [...g.title].reduce((n, ch) => n + ch.charCodeAt(0), 0) % 5 * 7 - 14;
-  c.fillStyle = COLORS[g.system] || "#8a5a30"; c.fillRect(0, 0, 72, 232);
-  c.fillStyle = shade < 0 ? `rgba(0,0,0,${-shade / 50})` : `rgba(255,255,255,${shade / 70})`; c.fillRect(0, 0, 72, 232);
-  c.fillStyle = "#fff"; c.fillRect(6, 8, 60, 6); c.fillRect(6, 218, 60, 6);
-  c.translate(36, 116); c.rotate(Math.PI / 2);
-  c.textAlign = "center"; c.textBaseline = "middle"; c.font = 'bold 27px "Trebuchet MS", sans-serif';
-  c.fillText(fit(c, g.title, 192), 0, 0);
-  const side = mat(COLORS[g.system] || "#8a5a30");
-  const mesh = add(new THREE.BoxGeometry(SPINE_W * .9, 2.2, .9), [side, side, side, side, glow(s), side], 0, 0, 0, spines);
-  spineCache.set(g.id, mesh);
-  return mesh;
-}
-function drawSpines() {
-  const first = Math.max(0, Math.min(sel - SPINES / 2, shown.length - SPINES));
-  for (const mesh of spines.children) mesh.visible = false;
-  shown.slice(first, first + SPINES).forEach((g, i) => {
-    const mesh = spine(g), on = first + i === sel;
-    mesh.visible = true;
-    mesh.userData.row = first + i;
-    mesh.position.set((i - (SPINES - 1) / 2) * SPINE_W, on ? 10.65 : 10.42, on ? -2.2 : -2.9);
-  });
-}
-
-/* ---------- screens ---------- */
-const ROWS = 8, ROW_Y = 142, ROW_H = 72;
-const MONO = 'bold 30px "Courier New", monospace', BIG = 'bold 42px "Courier New", monospace';
-function scanlines(c, w, h) { c.fillStyle = "#0000002e"; for (let y = 0; y < h; y += 4) c.fillRect(0, y, w, 2); }
-function fit(c, text, width) {
-  if (c.measureText(text).width <= width) return text;
-  while (c.measureText(text + "...").width > width) text = text.slice(0, -1);
-  return text + "...";
-}
-const tabName = () => lib.systems[tab]?.name || { all:"All games", fav:"Favorites", recent:"Last played" }[tab] || "";
-
-function drawMain() {
-  const c = main.ctx;
-  c.fillStyle = "#1423a8"; c.fillRect(0, 0, 1024, 768);
-  c.fillStyle = "#cfd8ff"; c.fillRect(24, 22, 976, 66);
-  c.fillStyle = "#1423a8"; c.font = 'bold 38px "Courier New", monospace'; c.textAlign = "left"; c.fillText("CLASSICS ARCADE", 44, 68);
-  c.textAlign = "right"; c.font = MONO; c.fillText(fit(c, tabName(), 500), 982, 66);
-  top = Math.max(0, Math.min(top, shown.length - ROWS));
-  shown.slice(top, top + ROWS).forEach((g, i) => {
-    const y = ROW_Y + i * ROW_H, on = top + i === sel;
-    if (on) { c.fillStyle = "#ffe14d"; c.fillRect(24, y - 46, 976, 64); }
-    c.fillStyle = on ? "#14062e" : lib.systems[g.system].emulator ? "#fff" : "#8e9be0";
-    c.textAlign = "left"; c.font = BIG;
-    c.fillText(fit(c, (on ? "> " : "  ") + (favs.has(g.id) ? "\u2605 " : "") + g.title, 840), 36, y);
-    c.textAlign = "right"; c.font = MONO; c.fillText(lib.systems[g.system].short, 988, y);
-  });
-  c.textAlign = "center"; c.fillStyle = "#cfd8ff"; c.font = 'bold 24px "Courier New", monospace';
-  if (!shown.length) c.fillText("NOTHING ON THIS SHELF", 512, 360);
-  const q = $("search").value;
-  c.fillText(q ? `SEARCH: ${q}_   ${shown.length} found` : `${shown.length ? sel + 1 : 0}/${shown.length}   \u2191\u2193 pick   \u2190\u2192 console   ENTER play`, 512, 738);
-  scanlines(c, 1024, 768);
-  main.texture.needsUpdate = true;
-}
-
-const covers = {};
-function drawInfo() {
-  const c = info.ctx, g = shown[sel];
-  c.fillStyle = "#12061f"; c.fillRect(0, 0, 720, 540);
-  c.textAlign = "center";
-  if (g) {
-    const system = lib.systems[g.system];
-    let img = null;
-    if (g.cover) {
-      img = covers[g.id];
-      if (!img) { img = covers[g.id] = new Image(); img.onload = drawInfo; img.src = "/cover/" + g.id; }
-    }
-    if (img?.naturalWidth) {
-      const k = Math.min(640 / img.naturalWidth, 320 / img.naturalHeight);
-      c.drawImage(img, 360 - img.naturalWidth * k / 2, 190 - img.naturalHeight * k / 2, img.naturalWidth * k, img.naturalHeight * k);
-    } else {
-      const hue = [...g.title].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 360, 7);
-      c.fillStyle = `hsl(${hue} 70% 40%)`; c.fillRect(40, 30, 640, 320);
-      for (let i = 0; i < 7; i++) star(c, 90 + (i * 211) % 560, 70 + (i * 97) % 250, 26 + i % 3 * 14, `hsl(${(hue + 50) % 360} 90% 65% / .55)`);
-      // title over the art, wrapped to three lines
-      c.font = '900 52px "Arial Black", sans-serif';
-      const lines = [""];
-      for (const word of g.title.split(" ")) {
-        const next = (lines.at(-1) + " " + word).trim();
-        if (c.measureText(next).width > 590 && lines.at(-1)) lines.push(word); else lines[lines.length - 1] = next;
-      }
-      lines.slice(0, 3).forEach((line, i, all) => words(c, fit(c, line, 600), 360, 208 + (i - (all.length - 1) / 2) * 68, 52, "#fff", "#14062e"));
-    }
-    c.fillStyle = "#2ee6d6"; c.font = MONO; c.fillText(system.name, 360, 400);
-    c.fillStyle = "#ffe14d"; c.font = 'bold 40px "Courier New", monospace';
-    c.fillText(fit(c, message || (system.emulator ? "\u25b6 PRESS START" : "NEEDS " + system.suggest.toUpperCase()), 690), 360, 475);
-  } else { c.fillStyle = "#fff"; c.font = MONO; c.fillText("NO CARTRIDGE", 360, 270); }
-  scanlines(c, 720, 540);
-  info.texture.needsUpdate = true;
-}
-
-/* ---------- library ---------- */
-function beep(freq, len = .05) {
-  if (muted) return;
-  audio ||= new AudioContext();
-  const o = audio.createOscillator(), g = audio.createGain();
-  o.type = "square"; o.frequency.value = freq; g.gain.value = .03;
-  o.connect(g).connect(audio.destination); o.start(); o.stop(audio.currentTime + len);
-}
-function inTab(t) {
-  if (t === "all") return lib.games;
-  if (t === "fav") return lib.games.filter(g => favs.has(g.id));
-  if (t === "recent") return recent.map(id => lib.games.find(g => g.id === id)).filter(Boolean);
-  return lib.games.filter(g => g.system === t);
-}
-function tabIds() { return ["all", "fav", "recent", ...Object.keys(lib.systems).filter(s => lib.games.some(g => g.system === s))]; }
-
-function update() {
-  const q = $("search").value.trim().toLowerCase();
-  shown = q ? lib.games.filter(g => g.title.toLowerCase().includes(q)) : inTab(tab);
-  renderSide(); renderGrid(q);
-  select(sel, true);
-}
-function select(i, quiet) {
-  sel = shown.length ? Math.max(0, Math.min(i, shown.length - 1)) : 0;
-  if (sel < top) top = sel;
-  if (sel >= top + ROWS) top = sel - ROWS + 1;
-  message = "";
-  if (!quiet) beep(520, .03);
-  [...$("grid").children].forEach((card, n) => card.classList.toggle("sel", n === sel));
-  if (!quiet) $("grid").children[sel]?.scrollIntoView({ block:"nearest" });
-  drawMain(); drawInfo(); drawSpines();
-}
-const NAMES = { all:"All games", fav:"\u2605 Favorites", recent:"Last played" };
-function renderSide() {
-  $("side").replaceChildren(...tabIds().map(id => {
-    const system = lib.systems[id], b = document.createElement("button");
-    const chip = document.createElement("i"), name = document.createElement("span"), count = document.createElement("small");
-    chip.style.background = system ? COLORS[id] || "#8a5a30" : "#fff";
-    name.textContent = system ? system.name : NAMES[id];
-    count.textContent = (system && !system.emulator ? "\u26a0 " : "") + inTab(id).length;
-    b.append(chip, name, count);
-    b.setAttribute("aria-current", id === tab && !$("search").value.trim());
-    b.onclick = () => openTab(id);
+// Every system the arcade knows about; gray means it can't be played yet.
+function renderSystems() {
+  const order = ["nes","snes","n64","gc","wii","gb","gbc","gba","nds","3ds","genesis","sms","gg","dc","ps1","ps2","psp","a26","pce"];
+  const ids = [...order.filter(id => lib.systems[id]), ...Object.keys(lib.systems).filter(id => !order.includes(id))];
+  $("systems").replaceChildren(...ids.map(id => {
+    const system = lib.systems[id], count = lib.games.filter(g => g.system === id).length;
+    const b = button(count && system.emulator ? "" : "off", system.name, () => go(id));
+    b.append(el("small", "", !count ? "No games" : count + (count === 1 ? " game" : " games") + (system.emulator ? "" : " \u00b7 needs " + system.suggest)));
+    b.setAttribute("aria-current", !$("search").value.trim() && view === id);
     return b;
   }));
 }
-function renderGrid(q) {
-  const system = lib.systems[tab];
-  $("heading").textContent = (q ? `Search results (${shown.length})` : system?.name || NAMES[tab])
-    + (!q && system && !system.emulator ? ` \u2014 install ${system.suggest} to play these` : "");
-  $("grid").replaceChildren(...shown.map((g, i) => {
-    const sys = lib.systems[g.system], card = document.createElement("div");
-    const go = document.createElement("button"), art = document.createElement("div"), title = document.createElement("b"), note = document.createElement("small"), star = document.createElement("button");
-    card.className = "card" + (sys.emulator ? "" : " locked");
-    go.className = "go"; art.className = "art"; star.className = "star";
-    const hue = [...g.title].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 360, 7);
-    art.style.background = `repeating-linear-gradient(135deg, hsl(${hue} 65% 46%) 0 22px, hsl(${(hue + 40) % 360} 65% 34%) 22px 44px)`;
-    if (g.cover) { const img = document.createElement("img"); img.src = "/cover/" + g.id; img.loading = "lazy"; img.alt = ""; art.append(img); }
-    else art.textContent = "\u25b6";
-    title.textContent = g.title;
-    note.textContent = sys.emulator ? sys.short : `${sys.short} \u00b7 needs ${sys.suggest}`;
-    go.append(art, title, note);
-    go.onclick = () => { select(i, true); play(); };
-    go.onfocus = () => select(i, true);
-    star.textContent = favs.has(g.id) ? "\u2605" : "\u2606";
-    star.setAttribute("aria-pressed", favs.has(g.id));
-    star.setAttribute("aria-label", "Favorite " + g.title);
-    star.onclick = () => { select(i, true); toggleFav(); };
-    card.append(go, star);
-    return card;
-  }));
-  if (!shown.length) {
-    const hint = document.createElement("p");
-    hint.textContent = q ? "No game matches that." : tab === "fav" ? "Press \u2606 on any game to pin it here." : "Play something and it will show up here.";
-    $("grid").append(hint);
+
+function render() {
+  renderSystems();
+  const q = $("search").value.trim().toLowerCase(), main = $("main");
+  $("home").setAttribute("aria-current", !q && view === "home");
+  $("list").setAttribute("aria-current", !q && view === "list");
+  if (q) {
+    const found = lib.games.filter(g => g.title.toLowerCase().includes(q));
+    main.replaceChildren(grid(found.length + " results", found, "No games match that search."));
+  } else if (view === "list") {
+    main.replaceChildren(grid("My List", favorites(), "Tap the star on any game to add it here."));
+  } else if (lib.systems[view]) {
+    main.replaceChildren(...systemPage(view));
+  } else {
+    const rows = [hero()];
+    if (played().length) rows.push(row("Continue playing", played()));
+    if (favorites().length) rows.push(row("My List", favorites(), "list"));
+    for (const id of systemsWithGames()) {
+      const s = lib.systems[id];
+      rows.push(row(s.name, lib.games.filter(g => g.system === id), id, s.emulator ? "" : "Needs " + s.suggest));
+    }
+    main.replaceChildren(...rows);
   }
 }
-function openTab(t) { tab = t; save("tab", t); sel = top = 0; $("search").value = ""; beep(330); poseCarts(); update(); $("content").scrollTop = 0; }
-const step = d => openTab(tabIds()[(tabIds().indexOf(tab) + d + tabIds().length) % tabIds().length]);
-const surprise = () => shown.length && select(Math.floor(Math.random() * shown.length));
+
+// Redraw after a change without losing your place.
+function redraw() {
+  const y = scrollY, strips = [...document.querySelectorAll(".row")].map(r => [r.previousSibling.closest("section").querySelector("h2").firstChild.textContent, r.scrollLeft]);
+  const id = document.activeElement?.dataset?.id, control = document.activeElement?.id;
+  render();
+  for (const section of document.querySelectorAll("section")) {
+    const kept = strips.find(([title]) => title === section.querySelector("h2").firstChild.textContent), strip = section.querySelector(".row");
+    if (kept && strip) { strip.style.scrollBehavior = "auto"; strip.scrollLeft = kept[1]; strip.style.scrollBehavior = ""; }
+  }
+  scrollTo(0, y);
+  if (control?.startsWith("f-")) $(control)?.focus({ preventScroll:true });
+  if (id) document.querySelector(`.go[data-id="${id}"]`)?.focus({ preventScroll:true });
+}
+function go(next) { view = next; filter = fresh(); $("search").value = ""; render(); scrollTo(0, 0); }
+function toggle(g) { favs.has(g.id) ? favs.delete(g.id) : favs.add(g.id); save("favs", [...favs]); redraw(); }
 
 async function post(url, body) {
   const r = await fetch(url, { method:"POST", headers:{ "X-Arcade-Token":TOKEN }, body:JSON.stringify(body || {}) });
   return r.json();
 }
-let launching = false;
-async function play() {
-  const g = shown[sel];
-  if (!g || launching) return;
-  launching = true; beep(660, .1); setTimeout(() => beep(990, .15), 110);
-  message = "LOADING..."; drawInfo();
+let busy = false, timer;
+function toast(text) { $("toast").textContent = text; clearTimeout(timer); timer = setTimeout(() => $("toast").textContent = "", 4000); }
+async function play(g) {
+  if (!g || busy) return;
+  busy = true; toast("Starting " + g.title + "...");
   try {
-    if (lib.systems[g.system].emulator) {
-      if (document.body.classList.contains("room")) await insertCartridge(g);
-      else {
-        $("cart").style.background = COLORS[g.system] || "#8a5a30";
-        $("loadname").textContent = "Loading " + g.title + "...";
-        $("loading").classList.add("on");
-        await new Promise(done => setTimeout(done, 1000));
-      }
-    }
     const { error } = await post("/api/launch", { id:g.id });
-    message = error ? "OOPS!" : "HAVE FUN!";
-    if (error) removeCartridge();
-    $("status").textContent = error || "";
-    if (!error) { recent = [g.id, ...recent.filter(x => x !== g.id)].slice(0, 20); save("recent", recent); buildCarts(); }
-  } catch { $("status").textContent = "The arcade is switched off. Start it again."; }
-  drawInfo();
-  $("loading").classList.remove("on");
-  setTimeout(() => { launching = false; }, 1500);
-  setTimeout(() => { $("status").textContent = ""; }, 5000);
-}
-function toggleFav() {
-  const g = shown[sel];
-  if (!g) return;
-  favs.has(g.id) ? favs.delete(g.id) : favs.add(g.id);
-  const scroll = $("content").scrollTop;
-  save("favs", [...favs]); beep(880); buildCarts(); update(); $("content").scrollTop = scroll;
-}
-function refresh(data) {
-  lib = data;
-  if (!tabIds().includes(tab)) tab = "all";
-  buildCarts(); update(); $("status").textContent = "";
+    if (error) toast(error);
+    else { recent = [g.id, ...recent.filter(x => x !== g.id)].slice(0, 20); save("recent", recent); redraw(); }
+  } catch { toast("The arcade is switched off. Start it again."); }
+  setTimeout(() => busy = false, 1500);
 }
 
-/* ---------- input ---------- */
-const soundLabel = () => $("sound").textContent = muted ? "Sound: off" : "Sound: on";
-const leanIn = () => { lean = !lean; $("lean").textContent = lean ? "Sit back (Z)" : "Lean in (Z)"; };
-const room = on => { document.body.classList.toggle("room", on); if (!on && lean) leanIn(); $("search").blur(); };
-$("look").onclick = () => room(true);
-$("back").onclick = () => room(false);
-$("play").onclick = play;
-$("fav").onclick = toggleFav;
-$("random").onclick = () => { surprise(); $("grid").children[sel]?.scrollIntoView({ block:"center" }); };
-$("lean").onclick = leanIn;
-$("sound").onclick = () => { muted = !muted; save("muted", muted); soundLabel(); beep(440); };
-$("rescan").onclick = async () => { $("status").textContent = "Scanning..."; refresh(await post("/api/rescan")); };
-$("search").oninput = () => { sel = top = 0; update(); };
+$("rescan").onclick = async () => {
+  toast("Looking for games...");
+  try { lib = await post("/api/rescan"); render(); toast(lib.games.length + " games found"); }
+  catch { toast("The arcade is switched off. Start it again."); }
+};
+$("home").onclick = () => go("home");
+$("list").onclick = () => go("list");
+$("search").oninput = () => { render(); scrollTo(0, 0); };
 
-const columns = () => getComputedStyle($("grid")).gridTemplateColumns.split(" ").length;
-const vertical = () => document.body.classList.contains("room") ? 1 : columns();
-addEventListener("keydown", e => {
-  if (e.ctrlKey || e.metaKey || e.altKey) return;
-  const inRoom = document.body.classList.contains("room"), typing = e.target === $("search");
-  const onButton = e.target.tagName === "BUTTON" && !e.target.classList.contains("go");
-  if (e.key === "ArrowDown") select(sel + vertical());
-  else if (e.key === "ArrowUp") select(sel - vertical());
-  else if (e.key === "ArrowRight" && !typing) inRoom ? step(1) : select(sel + 1);
-  else if (e.key === "ArrowLeft" && !typing) inRoom ? step(-1) : select(sel - 1);
-  else if (e.key === "Enter" && !e.repeat && !onButton) play();
-  else if (e.key === "Escape") { if (inRoom) room(false); $("search").value = ""; $("search").blur(); update(); }
-  else if (inRoom && e.key.toLowerCase() === "f") toggleFav();
-  else if (inRoom && e.key.toLowerCase() === "z") leanIn();
+// Arrow keys and controllers move between tiles.
+function move(dx, dy) {
+  const tiles = [...document.querySelectorAll(".go")], now = document.activeElement;
+  if (!tiles.includes(now)) return tiles[0]?.focus();
+  let next;
+  if (dx) next = tiles[tiles.indexOf(now) + dx];
   else {
-    // Just start typing: letters go to the search box.
-    if (!typing && e.key.length === 1 && e.key !== " ") { if (inRoom) room(false); $("search").focus(); }
-    return;
+    const from = now.getBoundingClientRect(), x = from.left + from.width / 2;
+    const beyond = tiles.map(t => [t, t.getBoundingClientRect()]).filter(([, r]) => dy > 0 ? r.top > from.bottom - 20 : r.bottom < from.top + 20);
+    if (beyond.length) {
+      const edge = dy > 0 ? Math.min(...beyond.map(([, r]) => r.top)) : Math.max(...beyond.map(([, r]) => r.top));
+      const off = r => Math.abs(r.left + r.width / 2 - x);
+      next = beyond.filter(([, r]) => Math.abs(r.top - edge) < 40).sort((a, b) => off(a[1]) - off(b[1]))[0][0];
+    }
   }
-  e.preventDefault();
+  if (next) { next.focus({ preventScroll:true }); next.scrollIntoView({ block:"nearest", inline:"nearest" }); }
+}
+const ARROWS = { ArrowLeft:[-1,0], ArrowRight:[1,0], ArrowUp:[0,-1], ArrowDown:[0,1] };
+addEventListener("keydown", e => {
+  if (e.ctrlKey || e.metaKey || e.altKey || e.target.tagName === "SELECT") return;
+  const typing = e.target.tagName === "INPUT";
+  if (ARROWS[e.key] && !(typing && ARROWS[e.key][0])) { e.preventDefault(); move(...ARROWS[e.key]); }
+  else if (e.key === "Escape") go("home");
+  else if (!typing && e.key.length === 1 && e.key !== " ") ($("f-text") || $("search")).focus();
 });
-
-const ray = new THREE.Raycaster(), pointer = new THREE.Vector2(), look = { x:0, y:0 };
-let drag = null;
-function pick(e) {
-  pointer.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
-  ray.setFromCamera(pointer, camera);
-  const hit = ray.intersectObjects(scene.children, true).find(h => h.object.visible);
-  if (!hit) return null;
-  if (hit.object === mainFace) return { what:"list", row:top + Math.floor(((1 - hit.uv.y) * 768 - (ROW_Y - 48)) / ROW_H) };
-  if (hit.object.parent === spines) return { what:"list", row:hit.object.userData.row, spine:true };
-  if (hit.object === infoFace) return { what:"play" };
-  if (hit.object.userData.tab) return { what:"tab", id:hit.object.userData.tab };
-  let o = hit.object;
-  while (o) { if (o === chair) return { what:"chair" }; if (o === lamp || o === hood) return { what:"lamp" }; o = o.parent; }
-  return null;
-}
-const el = renderer.domElement;
-el.onpointerdown = e => { $("search").blur(); drag = { x:e.clientX, y:e.clientY, lx:look.x, ly:look.y, moved:false }; el.setPointerCapture(e.pointerId); };
-el.onpointermove = e => {
-  if (!drag) return el.style.cursor = pick(e) ? "pointer" : "grab";
-  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-  if (Math.hypot(dx, dy) > 6) drag.moved = true;
-  if (drag.moved) { look.x = THREE.MathUtils.clamp(drag.lx - dx / 350, -1, 1); look.y = THREE.MathUtils.clamp(drag.ly + dy / 350, -.5, 1); }
-};
-el.onpointerup = e => {
-  const moved = drag?.moved; drag = null;
-  if (moved) return;
-  const p = pick(e);
-  if (!p) return;
-  if (p.what === "list" && (p.spine || p.row >= top && p.row < Math.min(top + ROWS, shown.length))) p.row === sel ? play() : select(p.row);
-  else if (p.what === "play") play();
-  else if (p.what === "tab") openTab(p.id);
-  else if (p.what === "chair") surprise();
-  else if (p.what === "lamp") { bulb.visible = !bulb.visible; beep(220); }
-};
-el.addEventListener("wheel", e => { e.preventDefault(); if (shown.length) select(Math.max(0, Math.min(shown.length - 1, sel + Math.sign(e.deltaY) * 3))); }, { passive:false });
-
-// Controller: D-pad or stick to browse, A play, Y favorite, X lean in, LB/RB change console.
-const held = {};
-function pad() {
-  const p = [...navigator.getGamepads()].find(Boolean);
-  if (!p || !document.hasFocus()) return;
-  const b = i => p.buttons[i]?.pressed, now = performance.now();
-  const actions = { up:[b(12) || p.axes[1] < -.5, () => select(sel - vertical())], down:[b(13) || p.axes[1] > .5, () => select(sel + vertical())],
-    left:[b(14) || p.axes[0] < -.5, () => select(sel - 1)], right:[b(15) || p.axes[0] > .5, () => select(sel + 1)],
-    back:[b(1), () => room(false)],
-    a:[b(0), play], x:[b(2), leanIn], y:[b(3), toggleFav], lb:[b(4), () => step(-1)], rb:[b(5), () => step(1)] };
-  for (const [name, [on, run]] of Object.entries(actions)) {
-    if (!on) delete held[name];
-    else if (!(name in held)) { held[name] = now + 350; run(); }
-    else if ((name === "up" || name === "down") && now > held[name]) { held[name] = now + 90; run(); }
+let held = {};
+(function poll() {
+  const pad = [...navigator.getGamepads()].find(Boolean);
+  if (pad && document.hasFocus()) {
+    const b = i => pad.buttons[i]?.pressed;
+    const actions = { up:[b(12) || pad.axes[1] < -.5, () => move(0, -1)], down:[b(13) || pad.axes[1] > .5, () => move(0, 1)],
+      left:[b(14) || pad.axes[0] < -.5, () => move(-1, 0)], right:[b(15) || pad.axes[0] > .5, () => move(1, 0)],
+      a:[b(0), () => document.activeElement.click()], back:[b(1), () => go("home")],
+      y:[b(3), () => toggle(lib.games.find(g => g.id === document.activeElement.dataset.id) || {})] };
+    for (const [name, [on, run]] of Object.entries(actions)) {
+      if (!on) delete held[name];
+      else if (!held[name]) { held[name] = true; run(); }
+    }
   }
-}
+  requestAnimationFrame(poll);
+})();
 
-/* ---------- camera ---------- */
-const aim = new THREE.Vector3(), target = new THREE.Vector3(), eye = new THREE.Vector3();
-function place(snap) {
-  const t = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-  const [w, h, cx, cy, cz] = lean ? [8, 6.4, -.2, 3.6, -.4] : [18.5, 13.4, 0, 5.3, -.5];
-  const d = Math.max(h / t, w / (t * camera.aspect));
-  const yaw = lean ? 0 : .09 + look.x * .5, pitch = lean ? 0 : .07 + look.y * .25;
-  target.set(cx, cy, cz);
-  eye.set(cx + Math.sin(yaw) * d, cy + Math.sin(pitch) * d, cz + Math.cos(yaw) * Math.cos(pitch) * d);
-  if (snap) { camera.position.copy(eye); aim.copy(target); }
-  else { camera.position.lerp(eye, .12); aim.lerp(target, .12); }
-  camera.lookAt(aim);
-}
-function resize() { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); place(true); }
-addEventListener("resize", resize);
-
-resize();
-soundLabel();
-renderer.setAnimationLoop(() => { pad(); place(); fly(); renderer.render(scene, camera); });
-refresh(await (await fetch("/api/library")).json());
+fetch("/api/library").then(r => r.json()).then(data => {
+  lib = data;
+  render();
+});
 </script>
 </body>
 </html>

@@ -7,10 +7,8 @@ No games, emulators or box art are included.
 
 You need Python 3.10 or newer.
 
-- `Start Classics Arcade (Safe).bat`: simple streaming-style screen (`/safe`)
-- `Start Classics Arcade.bat`: game grid with a 3D 90s bedroom behind it (`/`)
-
-The bedroom screen loads three.js from a CDN, so it needs an internet connection.
+Double-click `Start Classics Arcade.bat`. The screen is framed like an old TV; turn the
+**Settings** knob to change the TV style or switch the frame and CRT effect off.
 
 ## Set it up
 

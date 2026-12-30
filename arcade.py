@@ -1,6 +1,6 @@
 """Classics Arcade: a local launcher for your emulators. Standard library only.
 
-Run:  python arcade.py          (opens the bedroom in your browser; add --safe for the simple version)
+Run:  python arcade.py          (opens the arcade in your browser)
 Your game files are only read, never moved, renamed or copied.
 """
 import hashlib
@@ -52,6 +52,21 @@ DISC_SYSTEMS = ["ps2", "psp", "gc", "wii", "dc", "ps1"]
 ARCHIVE_EXTS = {".zip", ".7z"}
 SKIP_DIRS = {"windows", "$recycle.bin", "system volume information", "windows.old",
              "node_modules", "steamapps", ".git", "appdata"}
+
+
+# Fan-made games and hacks, by title. Add your own under "fan_made" in config.json.
+FAN_MADE = [
+    "Pokemon - Emerald Randolocke", "Pokemon - Heart and Soul", "Pokemon Blazed Glazed", "Pokemon Chaos Black",
+    "Pokemon Flora", "Pokemon Gaia", "Pokemon SORS", "Pokemon Shiny Gold Sigma", "Pokemon Unbound",
+    "Pokemon HeartGold Generations", "The Legend of Zelda - The Sealed Palace",
+    "The Legend of Zelda - Voyager of Time", "Paper Mario - The Thousand-Year Door Plus", "Super Mario Eclipse",
+]
+
+
+def is_fan_made(game, extra=()):
+    if re.search(r"rom ?hack|\(hack", f"{game['path']} {game['member'] or ''}", re.I):
+        return True
+    return title_key(game["title"]) in {title_key(t) for t in [*FAN_MADE, *extra]}
 
 
 def load_config():
@@ -228,6 +243,7 @@ class Library:
             self.emulators = find_emulators(cfg)
             self.games = scan(cfg)
             self.folders = cfg["rom_folders"]
+            self.fan_made = cfg.get("fan_made", [])
 
     def public(self):
         games = sorted(self.games.values(), key=lambda g: g["title"].lower())
@@ -237,7 +253,8 @@ class Library:
                               "emulator": Path(self.emulators[sid]).stem if sid in self.emulators else None}
                         for sid, v in SYSTEMS.items()},
             "games": [{"id": g["id"], "system": g["system"], "title": g["title"],
-                       "file": g["file"], "cover": bool(g["cover"])} for g in games],
+                       "file": g["file"], "cover": bool(g["cover"]),
+                       "fan": is_fan_made(g, self.fan_made)} for g in games],
         }
 
     def launch(self, gid):
@@ -279,7 +296,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(403, {"error": "local only"})
         url = self.path.split("?")[0]
         if url in ("/", "/safe"):
-            page = (HERE / ("safe.html" if url == "/safe" else "index.html")).read_text(encoding="utf-8").replace("__TOKEN__", TOKEN)
+            page = (HERE / "index.html").read_text(encoding="utf-8").replace("__TOKEN__", TOKEN)
+            page = page.replace("</body>", (HERE / "crt.html").read_text(encoding="utf-8") + "</body>")
             return self.send(200, page.encode("utf-8"), "text/html; charset=utf-8")
         if url == "/api/library":
             return self.send(200, self.library.public())
@@ -317,7 +335,7 @@ def main():
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     print(f"Classics Arcade is on at {url}  (close this window to switch it off)")
     if "--no-browser" not in sys.argv:
-        webbrowser.open(url + ("safe" if "--safe" in sys.argv else ""))
+        webbrowser.open(url)
     server.serve_forever()
 
 
