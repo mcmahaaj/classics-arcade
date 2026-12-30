@@ -10,7 +10,7 @@ uses it. If not, it downloads a private copy from python.org into the `python` f
 removes that copy again if you install Python later.
 
 Double-click `Start Classics Arcade.bat`. The screen is framed like an old TV; turn the
-**Settings** knob to change the TV style or switch the frame and CRT effect off.
+**Settings** knob to change the TV style, switch the frame or screen glare off, or pick which old-TV effects you want (scanlines, phosphor stripes, glow, curve, color fringing, grain, flicker).
 
 ## As an app
 

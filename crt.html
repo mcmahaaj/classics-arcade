@@ -1,12 +1,18 @@
 <!-- Old-TV look: cabinet, screen effects and the settings knob. arcade.py adds this to the page. -->
 <style>
 :root { --edge:clamp(30px, 6vmin, 72px); --panel:clamp(74px, 12vmin, 120px);
-  /* the picture is always 4:3; the cabinet takes whatever is left */
+  /* the picture is 4:3 in narrower windows; the cabinet takes whatever is left */
   --screen-w:min(100vw - 2 * var(--edge), (100vh - var(--edge) - var(--panel)) * 4 / 3); --screen-h:calc(var(--screen-w) * 3 / 4);
   --tv-side:calc((100vw - var(--screen-w)) / 2); --tv-top:calc((100vh - var(--panel) - var(--screen-h)) / 2 + 4px);
   --tv-bottom:calc(100vh - var(--tv-top) - var(--screen-h));
   /* brown wood (default) */
   --case:#3d2a1b; --ring1:#0b0806; --ring2:#8a7357; --ring3:#1a120c; --ring4:#5a422c; --ink:#e6cfa4; --slot:#120c08; }
+/* wide windows, maximized or fullscreen: a widescreen set, its cabinet running to the edges (a game still gets its own shape) */
+@media (min-aspect-ratio:3/2) {
+  html:not(.playing) { --edge:clamp(28px, 3.2vmin, 40px); --panel:clamp(68px, 8vmin, 90px);
+    --screen-w:min(100vw - 2 * var(--edge), (100vh - var(--edge) - var(--panel)) * 16 / 9); --screen-h:calc(var(--screen-w) * 9 / 16); }
+  html:not(.playing) #tv-case .wall { display:none; }
+}
 /* tall phone screens have no room for 4:3, so they just get a slim frame */
 @media (max-aspect-ratio:1/1) { :root { --tv-side:12px; --tv-top:12px; --tv-bottom:64px; } }
 /* handheld purple */
@@ -17,11 +23,10 @@ html[data-style=clear] { --case:#d5e2f466; --ring1:#10151c; --ring2:#ffffffaa; -
 #tv-case, #tv-fx, .tv-panel, .tv-block { display:none; }
 html.tv #tv-case, html.tv .tv-block { display:block; }
 html.tv .tv-panel { display:flex; }
-html.crt #tv-fx { display:block; }
+html.crt #tv-fx, html.fx-glare #tv-fx { display:block; }
 html.tv { scrollbar-width:none; scroll-padding:var(--tv-top) 0 var(--tv-bottom); }
 html.tv body { padding:var(--tv-top) var(--tv-side) var(--tv-bottom); min-height:100vh; }
 html.tv #toast { bottom:calc(var(--tv-bottom) + 14px); }
-html.crt body { text-shadow:1px 0 #ff005055, -1px 0 #00dcff55; }
 
 #tv-case, #tv-case *, #tv-fx, #tv-fx * { pointer-events:none; }
 #tv-case { position:fixed; inset:0; z-index:998; overflow:hidden; }
@@ -47,14 +52,32 @@ html[data-style=clear] #tv-case .screw { display:block; }
 .tv-block.t { top:0; left:0; right:0; height:var(--tv-top); } .tv-block.b { bottom:0; left:0; right:0; height:var(--tv-bottom); }
 .tv-block.l { top:0; bottom:0; left:0; width:var(--tv-side); } .tv-block.r { top:0; bottom:0; right:0; width:var(--tv-side); }
 
-/* screen effects: scanlines, phosphor stripes, vignette, glare and rolling bar */
-#tv-fx { position:fixed; inset:0; z-index:999; overflow:hidden; box-shadow:inset 0 0 120px 24px #000b; animation:crt-flicker 2.4s steps(30) infinite; }
+/* screen effects, each one switched on its own in the settings */
+#tv-fx { position:fixed; inset:0; z-index:999; overflow:hidden; }
 html.tv #tv-fx { inset:var(--tv-top) var(--tv-side) var(--tv-bottom); border-radius:46px / 38px; }
-#tv-fx::before { content:""; position:absolute; inset:0; background:
-  radial-gradient(ellipse 60% 38% at 26% 6%, #ffffff17, #0000 70%),
-  repeating-linear-gradient(0deg, #0000 0 2px, #00000040 2px 3px),
-  repeating-linear-gradient(90deg, #ff000009 0 1px, #00ff0006 1px 2px, #0000ff0a 2px 3px); }
-#tv-fx i { position:absolute; left:0; right:0; top:-20%; height:18%; background:linear-gradient(#0000, #ffffff0d, #0000); animation:crt-roll 7s linear infinite; }
+#tv-fx i { position:absolute; inset:0; display:none; border-radius:inherit; }
+html.fx-glow #tv-fx .glow { display:block; backdrop-filter:blur(.45px) brightness(1.1) contrast(1.07) saturate(1.22); }
+html.fx-mask #tv-fx .mask { display:block; background:
+  repeating-linear-gradient(90deg, #ff20201c 0 1px, #20ff2014 1px 2px, #3050ff1f 2px 3px),
+  repeating-linear-gradient(90deg, #0000 0 2px, #0000001f 2px 3px); }
+/* soft-edged dark gaps between the beam's lines */
+html.fx-scan #tv-fx .scan { display:block; background:repeating-linear-gradient(0deg, #0000 0, #0000001a 1px, #00000061 2px, #0000001a 3px, #0000 4px); }
+/* a curved tube: the picture falls off toward the edges and corners */
+html.fx-curve #tv-fx .curve { display:block; background:
+  radial-gradient(ellipse 78% 76% at 50% 50%, #0000 62%, #00000052 84%, #000000d9 108%);
+  box-shadow:inset 0 0 90px 18px #000a, inset 0 0 12px 3px #000, inset 0 2px 3px #ffffff30; }
+html.fx-noise #tv-fx .noise { display:block; inset:-128px; opacity:.085; animation:crt-noise .5s steps(1) infinite; }
+html.fx-motion #tv-fx { animation:crt-flicker .16s steps(2) infinite; }
+html.fx-motion #tv-fx .roll { display:block; top:-24%; bottom:auto; height:22%; background:linear-gradient(#0000, #ffffff0a 45%, #ffffff17 80%, #0000); animation:crt-roll 8s linear infinite; }
+/* the glass: a window reflected top left, a sheen along the bulge, a little bounce light below */
+html.fx-glare #tv-fx .glare { display:block; background:
+  radial-gradient(ellipse 30% 20% at 17% 13%, #ffffff30, #ffffff10 45%, #0000 72%),
+  radial-gradient(ellipse 75% 46% at 30% -6%, #ffffff24, #ffffff0c 55%, #0000 72%),
+  linear-gradient(118deg, #0000 56%, #ffffff0b 61%, #ffffff14 64%, #0000 68%, #0000 71%, #ffffff0a 73%, #0000 76%),
+  radial-gradient(ellipse 46% 14% at 74% 101%, #cfe0ff1c, #0000 70%); }
+html.fx-fringe body { text-shadow:1px 0 #ff005066, -1px 0 #00dcff66; }
+html.fx-glow body { text-shadow:0 0 5px #ffffff45; }
+html.fx-fringe.fx-glow body { text-shadow:1px 0 #ff005066, -1px 0 #00dcff66, 0 0 5px #ffffff45; }
 
 /* bottom panel: name plate, speaker, knobs */
 .tv-panel { position:fixed; z-index:1001; left:var(--tv-side); right:var(--tv-side); bottom:0; height:calc(var(--tv-bottom) - 30px); align-items:center; gap:18px; padding:0 30px; }
@@ -86,10 +109,12 @@ html.tv #tv-open { display:none; }
 #pad-apply { background:#f0a83c; color:#1a1205; } #pad-apply:disabled { opacity:.5; cursor:default; }
 #pad-menu button { border:0; border-radius:6px; padding:7px 14px; font-weight:600; cursor:pointer; }
 #pad-menu form { margin-top:14px; text-align:right; }
+#tv-menu label.part { padding:4px 0 4px 18px; font-size:14px; }
+#tv-menu input:disabled + span, #tv-menu label.part:has(:disabled) { opacity:.45; cursor:default; }
 #tv-menu input[type=color] { width:44px; height:28px; border:0; background:none; padding:0; }
 #tv-menu input[type=text] { width:190px; height:30px; background:#0d0e11; color:#fff; border:1px solid #454954; border-radius:6px; padding:0 8px; }
 #tv-menu { max-height:90vh; overflow-y:auto; margin:auto; width:min(380px, 92vw); border:2px solid #555a66; border-radius:14px; background:#17181d; color:#f2f2f4; padding:22px; text-shadow:none; }
-#tv-menu::backdrop { background:#000a; }
+#tv-menu::backdrop { background:#0005; } /* light, so effects can be seen changing */
 #tv-menu h2 { padding:0; margin-bottom:14px; font-size:20px; }
 #tv-menu label { display:flex; justify-content:space-between; align-items:center; padding:9px 0; cursor:pointer; }
 #tv-menu input { width:20px; height:20px; accent-color:#e8a33d; }
@@ -99,8 +124,9 @@ html.tv #tv-open { display:none; }
 #tv-menu .done { display:block; margin:16px 0 0 auto; background:#fff; color:#000; border:0; border-radius:6px; padding:8px 22px; font-weight:600; cursor:pointer; }
 
 @keyframes crt-roll { to { top:110% } }
-@keyframes crt-flicker { 50% { background-color:#0000000a } }
-@media (prefers-reduced-motion:reduce) { #tv-fx i { display:none; } #tv-fx { animation:none; } }
+@keyframes crt-flicker { 50% { background-color:#0000000d } }
+@keyframes crt-noise { 0% { transform:none } 20% { transform:translate(37px,-61px) } 40% { transform:translate(-83px,29px) } 60% { transform:translate(59px,73px) } 80% { transform:translate(-41px,-97px) } }
+@media (prefers-reduced-motion:reduce) { #tv-fx .roll { display:none !important; } #tv-fx, #tv-fx i { animation:none !important; } }
 .tv-panel #eject, #eject { flex:none; background:#000a; color:#fff; border:0; border-radius:8px; padding:9px 18px; font-weight:700; cursor:pointer; }
 /* switching the set over to the game: static, an input label, a boot clip */
 #input { position:fixed; z-index:997; overflow:hidden; background:#000; display:flex; align-items:center; justify-content:center; }
@@ -147,7 +173,7 @@ html:not(.tv) #full { position:fixed; right:270px; bottom:10px; z-index:1002; }
   <span class="screw" style="left:calc(var(--tv-side) / 2 + 16px);bottom:14px"></span><span class="screw" style="right:calc(var(--tv-side) / 2 + 16px);bottom:14px"></span>
   <div class="wall l"></div><div class="wall r"></div>
 </div>
-<div id="tv-fx" aria-hidden="true"><i></i></div>
+<div id="tv-fx" aria-hidden="true"><i class="glow"></i><i class="mask"></i><i class="scan"></i><i class="noise"></i><i class="roll"></i><i class="curve"></i><i class="glare"></i></div>
 <div class="tv-panel">
   <span class="name">CLASSICS ARCADE</span><span class="speaker"></span>
   <button type="button" class="set" aria-label="Visual settings"><span class="knob"></span>SETTINGS</button>
@@ -179,7 +205,17 @@ html:not(.tv) #full { position:fixed; right:270px; bottom:10px; z-index:1002; }
 <dialog id="tv-menu" aria-labelledby="tv-menu-title">
   <h2 id="tv-menu-title">Visual settings</h2>
   <label>TV frame around menus <input type="checkbox" id="opt-tv"></label>
-  <label>CRT effect on menus <input type="checkbox" id="opt-crt"></label>
+  <label>Screen glare <input type="checkbox" id="opt-glare"></label>
+  <fieldset><legend>Old-TV picture (menus only, games stay as they are)</legend>
+    <label>CRT effects <input type="checkbox" id="opt-crt"></label>
+    <label class="part">Scanlines <input type="checkbox" data-fx="scan"></label>
+    <label class="part">Color phosphor stripes <input type="checkbox" data-fx="mask"></label>
+    <label class="part">Glow and soft focus <input type="checkbox" data-fx="glow"></label>
+    <label class="part">Curved tube shading <input type="checkbox" data-fx="curve"></label>
+    <label class="part">Color fringing on text <input type="checkbox" data-fx="fringe"></label>
+    <label class="part">Static grain <input type="checkbox" data-fx="noise"></label>
+    <label class="part">Flicker and rolling bar <input type="checkbox" data-fx="motion"></label>
+  </fieldset>
   <fieldset><legend>When you play</legend>
     <label>On this screen (default) <input type="radio" name="game-frame" value="on"></label>
     <label>In its own window <input type="radio" name="game-frame" value="off"></label>
@@ -207,6 +243,16 @@ html:not(.tv) #full { position:fixed; right:270px; bottom:10px; z-index:1002; }
   const cabinet = document.getElementById("opt-cabinet"), trim = document.getElementById("opt-trim");
   const title = document.getElementById("opt-name"), speaker = document.getElementById("opt-speaker");
   const off = localStorage.crt === "off"; // the earlier single switch
+  const glare = document.getElementById("opt-glare"), parts = [...menu.querySelectorAll("[data-fx]")];
+  // grain is on request only; everything else starts on
+  let fx = {}; try { fx = JSON.parse(localStorage.crtParts || "{}"); } catch {}
+  for (const box of parts) box.checked = fx[box.dataset.fx] ?? box.dataset.fx !== "noise";
+  glare.checked = localStorage.crtGlare !== "off";
+  { const tile = document.createElement("canvas"), pen = tile.getContext("2d"); tile.width = tile.height = 128;
+    const grain = pen.createImageData(128, 128);
+    for (let i = 0; i < grain.data.length; i += 4) { grain.data.fill(Math.random() * 255, i, i + 3); grain.data[i + 3] = 255; }
+    pen.putImageData(grain, 0, 0);
+    document.querySelector("#tv-fx .noise").style.backgroundImage = `url(${tile.toDataURL()})`; }
   tv.checked = (localStorage.tvFrame || (off ? "off" : "on")) === "on";
   crt.checked = (localStorage.crtFx || (off ? "off" : "on")) === "on";
 
@@ -229,6 +275,8 @@ html:not(.tv) #full { position:fixed; right:270px; bottom:10px; z-index:1002; }
     root.classList.toggle("tv", tv.checked);
     for (const button of [emu, eject, pads, full]) tv.checked ? panel.insertBefore(button, panel.querySelector(".set")) : document.body.append(button);
     root.classList.toggle("crt", crt.checked);
+    root.classList.toggle("fx-glare", glare.checked);
+    for (const box of parts) { box.disabled = !crt.checked; root.classList.toggle("fx-" + box.dataset.fx, crt.checked && box.checked); }
     root.dataset.style = style;
     const bright = [1, 3, 5].reduce((sum, i, n) => sum + parseInt(c.substr(i, 2), 16) * [.299, .587, .114][n], 0) > 150;
     const mine = { "--case":c, "--ring1":mix(c, 0, .75), "--ring2":trim.value, "--ring3":mix(c, 0, .55), "--ring4":mix(c, 255, .18), "--ink":bright ? "#1a1a1a" : "#fff", "--slot":mix(c, 0, .65) };
@@ -263,6 +311,8 @@ html:not(.tv) #full { position:fixed; right:270px; bottom:10px; z-index:1002; }
     apply();
     localStorage.tvFrame = tv.checked ? "on" : "off";
     localStorage.crtFx = crt.checked ? "on" : "off";
+    localStorage.crtGlare = glare.checked ? "on" : "off";
+    localStorage.crtParts = JSON.stringify(Object.fromEntries(parts.map(box => [box.dataset.fx, box.checked])));
     store();
   };
   addEventListener("focus", refresh);
