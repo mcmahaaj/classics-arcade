@@ -1,0 +1,4 @@
+config.json
+covers/
+cache/
+__pycache__/

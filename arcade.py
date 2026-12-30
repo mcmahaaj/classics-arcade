@@ -1,0 +1,325 @@
+"""Classics Arcade: a local launcher for your emulators. Standard library only.
+
+Run:  python arcade.py          (opens the bedroom in your browser; add --safe for the simple version)
+Your game files are only read, never moved, renamed or copied.
+"""
+import hashlib
+import json
+import os
+import re
+import secrets
+import shutil
+import subprocess
+import sys
+import threading
+import unicodedata
+import webbrowser
+import zipfile
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+CONFIG_PATH = Path(os.environ.get("ARCADE_CONFIG", HERE / "config.json"))
+COVERS = HERE / "covers"
+CACHE = HERE / "cache"  # games unpacked from zips; emulators may keep saves here too
+TOKEN = secrets.token_hex(16)
+
+# id: (name, short, extensions, folder-name hint, emulator exe patterns, suggested emulator)
+SYSTEMS = {
+    "nes": ("Nintendo (NES)", "NES", ".nes", r"\bnes\b|famicom", ["mesen.exe", "fceux*.exe", "nestopia*.exe", "ares.exe"], "Mesen"),
+    "snes": ("Super Nintendo", "SNES", ".sfc .smc", r"snes|super ?nintendo|super ?famicom", ["snes9x*.exe", "bsnes*.exe", "mesen.exe", "ares.exe"], "Snes9x"),
+    "n64": ("Nintendo 64", "N64", ".n64 .z64 .v64", r"n64|nintendo ?64", ["project64.exe", "rmg.exe", "simple64*.exe", "ares.exe"], "Project64"),
+    "gb": ("Game Boy", "GB", ".gb", r"\bgb\b|game ?boy(?! ?(color|advance))", ["mgba.exe", "sameboy*.exe", "bgb*.exe"], "mGBA"),
+    "gbc": ("Game Boy Color", "GBC", ".gbc", r"gbc|game ?boy ?color", ["mgba.exe", "sameboy*.exe", "bgb*.exe"], "mGBA"),
+    "gba": ("Game Boy Advance", "GBA", ".gba", r"gba|game ?boy ?advance", ["mgba.exe", "visualboyadvance*.exe"], "mGBA"),
+    "nds": ("Nintendo DS", "DS", ".nds", r"\bn?ds\b|nintendo ?ds", ["melonds.exe", "desmume*.exe"], "melonDS"),
+    "3ds": ("Nintendo 3DS", "3DS", ".3ds .cia .cci", r"3ds", ["azahar.exe", "citra*.exe", "lime3ds*.exe"], "Azahar"),
+    "gc": ("GameCube", "GCN", ".gcm .rvz", r"game ?cube|\bgcn?\b", ["dolphin.exe"], "Dolphin"),
+    "wii": ("Wii", "WII", ".wbfs", r"\bwii\b", ["dolphin.exe"], "Dolphin"),
+    "genesis": ("Sega Genesis", "GEN", ".gen .smd", r"genesis|mega ?drive", ["fusion.exe", "blastem.exe", "ares.exe"], "ares"),
+    "sms": ("Master System", "SMS", ".sms", r"master ?system|\bsms\b", ["fusion.exe", "mesen.exe", "ares.exe"], "ares"),
+    "gg": ("Game Gear", "GG", ".gg", r"game ?gear", ["fusion.exe", "mesen.exe", "ares.exe"], "ares"),
+    "dc": ("Dreamcast", "DC", ".gdi .cdi", r"dream ?cast", ["flycast.exe", "redream.exe"], "Flycast"),
+    "ps1": ("PlayStation", "PS1", ".pbp", r"ps1|psx|playstation(?! ?[234p])", ["duckstation*.exe", "epsxe.exe"], "DuckStation"),
+    "ps2": ("PlayStation 2", "PS2", "", r"ps2|playstation ?2", ["pcsx2*.exe"], "PCSX2"),
+    "psp": ("PSP", "PSP", ".cso", r"\bpsp\b", ["ppsspp*.exe"], "PPSSPP"),
+    "a26": ("Atari 2600", "2600", ".a26", r"atari|2600", ["stella.exe"], "Stella"),
+    "pce": ("TurboGrafx-16", "TG16", ".pce", r"turbografx|pc ?engine", ["mesen.exe", "ares.exe"], "ares"),
+}
+EXT_TO_SYSTEM = {e: s for s, v in SYSTEMS.items() for e in v[2].split()}
+DISC_EXTS = {".iso", ".cue", ".chd", ".gdi"}
+DISC_SYSTEMS = ["ps2", "psp", "gc", "wii", "dc", "ps1"]
+ARCHIVE_EXTS = {".zip", ".7z"}
+SKIP_DIRS = {"windows", "$recycle.bin", "system volume information", "windows.old",
+             "node_modules", "steamapps", ".git", "appdata"}
+
+
+def load_config():
+    cfg = {"rom_folders": [], "skip_folders": [], "emulators": {}, "emulator_folders": []}
+    if CONFIG_PATH.exists():
+        cfg.update(json.loads(CONFIG_PATH.read_text(encoding="utf-8-sig")))
+    else:
+        home = Path.home()
+        cfg["rom_folders"] = [str(p) for p in (home / "Downloads", home / "Documents", home / "Desktop",
+                                               home / "Games", Path("C:/ROMs"), Path("C:/Emulators"))
+                              if p.is_dir()]
+        save_config(cfg)
+    return cfg
+
+
+def save_config(cfg):
+    CONFIG_PATH.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
+
+
+def walk(root, max_depth=6, skip=()):
+    base = len(Path(root).parts)
+    for d, dirs, files in os.walk(root):
+        dirs[:] = [x for x in dirs if x.lower() not in SKIP_DIRS and x.lower() not in skip]
+        if len(Path(d).parts) - base >= max_depth:
+            dirs[:] = []
+        yield Path(d), files
+
+
+def find_emulators(cfg):
+    """Return {system: exe path}. A path set in config.json always wins."""
+    roots = [os.environ.get("ProgramFiles"), os.environ.get("ProgramFiles(x86)"),
+             str(Path(os.environ.get("LOCALAPPDATA", "")) / "Programs"),
+             "C:/Emulators", "C:/Games", str(Path.home() / "Emulators"), *cfg["emulator_folders"]]
+    exes = []
+    for root in roots:
+        if root and os.path.isdir(root):
+            for d, files in walk(root, 4):
+                exes += [d / f for f in files if f.lower().endswith(".exe")]
+    found = {}
+    for sid, info in SYSTEMS.items():
+        override = cfg["emulators"].get(sid)
+        if override and os.path.isfile(override):
+            found[sid] = override
+            continue
+        for pattern in info[4]:
+            rx = re.compile(re.escape(pattern).replace(r"\*", ".*"), re.I)
+            hit = next((e for e in exes if rx.fullmatch(e.name)), None)
+            if hit:
+                found[sid] = str(hit)
+                break
+    return found
+
+
+def folder_system(folder, allowed):
+    """Guess a system from folder names, nearest folder first."""
+    for part in reversed(folder.parts):
+        for sid in allowed:
+            if re.search(SYSTEMS[sid][3], part.replace("_", " "), re.I):
+                return sid
+    return None
+
+
+def identify(path):
+    ext = path.suffix.lower()
+    if ext in EXT_TO_SYSTEM and ext != ".gdi":
+        return EXT_TO_SYSTEM[ext]
+    if ext in DISC_EXTS:
+        return folder_system(path.parent, DISC_SYSTEMS) or ("dc" if ext == ".gdi" else None)
+    if ext == ".7z":
+        return folder_system(path.parent, list(SYSTEMS))
+    return None
+
+
+def zip_games(path):
+    """Yield (member, shown name, system) for every game inside a zip."""
+    try:
+        with zipfile.ZipFile(path) as z:
+            infos = z.infolist()
+    except (OSError, zipfile.BadZipFile):
+        return
+    for info in infos:
+        name = info.filename
+        if not info.flag_bits & 0x800:  # older zips: names are often UTF-8 without saying so
+            try:
+                name = name.encode("cp437").decode("utf-8")
+            except UnicodeError:
+                pass
+        ext = Path(name).suffix.lower()
+        sid = EXT_TO_SYSTEM.get(ext)
+        if ext in (".bin", ".md") and folder_system(path, ["genesis"]):
+            sid = "genesis"
+        if sid and not info.is_dir():
+            yield info.filename, name, sid
+
+
+def title_key(title):
+    plain = unicodedata.normalize("NFKD", title).encode("ascii", "ignore").decode()
+    return re.sub(r"[^a-z0-9]", "", plain.lower())
+
+
+def clean_title(stem):
+    stem = stem.replace("Pok\ufffdmon", "Pokemon").replace("\ufffd", "-")  # names damaged by zipping
+    title = re.sub(r"[\(\[].*?[\)\]]", "", stem).replace("_s ", "'s ").replace("_", " ")
+    title = re.sub(r"\.nkit$|-\d{3}$", "", title.strip())
+    title = re.sub(r"\s+", " ", title).strip(" -.")
+    m = re.match(r"(.*?), (The|A|An)\b(.*)", title)
+    if m:
+        title = f"{m[2]} {m[1]}{m[3]}"
+    return title or stem
+
+
+def find_cover(path, system):
+    for folder in (COVERS / system, COVERS, path.parent):
+        for ext in (".png", ".jpg", ".jpeg", ".webp"):
+            candidate = folder / (path.stem + ext)
+            if candidate.is_file():
+                return str(candidate)
+    return None
+
+
+def scan(cfg):
+    skip = {x.lower() for x in cfg["skip_folders"]}
+    loose, zipped = [], []
+
+    def game(path, sid, name, member=None):
+        key = f"{path}|{member or ''}".lower()
+        gid = hashlib.sha1(key.encode("utf-8", "replace")).hexdigest()[:16]
+        return {"id": gid, "system": sid, "title": clean_title(Path(name).stem), "file": Path(name).name,
+                "path": str(path), "member": member, "cover": find_cover(path.parent / Path(name).name, sid)}
+
+    for root in cfg["rom_folders"]:
+        if not os.path.isdir(root):
+            continue
+        for d, files in walk(root, skip=skip):
+            for f in files:
+                path = d / f
+                ext = path.suffix.lower()
+                if ext == ".zip":
+                    zipped += [game(path, sid, name, member) for member, name, sid in zip_games(path)]
+                elif ext in EXT_TO_SYSTEM.keys() | DISC_EXTS | {".7z"} and path.stem.lower() != "input":
+                    sid = identify(path)
+                    if sid:
+                        loose.append(game(path, sid, f))
+    # One cartridge per title and system. Unpacked files win over copies inside zips.
+    unique = {}
+    for g in loose + zipped:
+        unique.setdefault((g["system"], title_key(g["title"])), g)
+    return {g["id"]: g for g in unique.values()}
+
+
+def unpack(game):
+    """Return a path the emulator can open, unpacking a zipped game once."""
+    if not game["member"]:
+        return game["path"]
+    folder = CACHE / game["id"]
+    target = folder / re.sub(r'[<>:"/\\|?*]', "_", game["file"])
+    if not target.exists():
+        folder.mkdir(parents=True, exist_ok=True)
+        partial = target.with_name(target.name + ".part")
+        with zipfile.ZipFile(game["path"]) as z, z.open(game["member"]) as src, open(partial, "wb") as out:
+            shutil.copyfileobj(src, out)
+        partial.replace(target)
+    return str(target)
+
+
+class Library:
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.rescan()
+
+    def rescan(self):
+        with self.lock:
+            cfg = load_config()
+            self.emulators = find_emulators(cfg)
+            self.games = scan(cfg)
+            self.folders = cfg["rom_folders"]
+
+    def public(self):
+        games = sorted(self.games.values(), key=lambda g: g["title"].lower())
+        return {
+            "folders": self.folders,
+            "systems": {sid: {"name": v[0], "short": v[1], "suggest": v[5],
+                              "emulator": Path(self.emulators[sid]).stem if sid in self.emulators else None}
+                        for sid, v in SYSTEMS.items()},
+            "games": [{"id": g["id"], "system": g["system"], "title": g["title"],
+                       "file": g["file"], "cover": bool(g["cover"])} for g in games],
+        }
+
+    def launch(self, gid):
+        game = self.games.get(gid)
+        if not game:
+            return "That game is not in the library. Try Rescan."
+        exe = self.emulators.get(game["system"])
+        if not exe:
+            info = SYSTEMS[game["system"]]
+            return f"No emulator for {info[0]} yet. Install {info[5]}, then press Rescan."
+        if not os.path.isfile(game["path"]):
+            return "The game file has moved. Press Rescan."
+        subprocess.Popen([exe, unpack(game)], cwd=os.path.dirname(exe))
+        return None
+
+
+class Handler(BaseHTTPRequestHandler):
+    library = None
+
+    def log_message(self, *args):
+        pass
+
+    def send(self, code, body, ctype="application/json"):
+        if not isinstance(body, bytes):
+            body = json.dumps(body).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def local(self):
+        host = self.headers.get("Host", "").split(":")[0]
+        return host in ("127.0.0.1", "localhost")
+
+    def do_GET(self):
+        if not self.local():
+            return self.send(403, {"error": "local only"})
+        url = self.path.split("?")[0]
+        if url in ("/", "/safe"):
+            page = (HERE / ("safe.html" if url == "/safe" else "index.html")).read_text(encoding="utf-8").replace("__TOKEN__", TOKEN)
+            return self.send(200, page.encode("utf-8"), "text/html; charset=utf-8")
+        if url == "/api/library":
+            return self.send(200, self.library.public())
+        if url.startswith("/cover/"):
+            game = self.library.games.get(url[7:])
+            if game and game["cover"]:
+                ext = Path(game["cover"]).suffix[1:].lower().replace("jpg", "jpeg")
+                return self.send(200, Path(game["cover"]).read_bytes(), "image/" + ext)
+        self.send(404, {"error": "not found"})
+
+    def do_POST(self):
+        # The token stops other web pages from launching programs through this server.
+        if not self.local() or self.headers.get("X-Arcade-Token") != TOKEN:
+            return self.send(403, {"error": "Reload the page and try again."})
+        length = int(self.headers.get("Content-Length") or 0)
+        data = json.loads(self.rfile.read(length) or b"{}")
+        if self.path == "/api/launch":
+            try:
+                error = self.library.launch(data.get("id"))
+            except (OSError, zipfile.BadZipFile, RuntimeError) as e:
+                error = f"Could not start the emulator: {e}"
+            return self.send(200, {"error": error})
+        if self.path == "/api/rescan":
+            self.library.rescan()
+            return self.send(200, self.library.public())
+        self.send(404, {"error": "not found"})
+
+
+def main():
+    port = int(os.environ.get("ARCADE_PORT", 8642))
+    url = f"http://127.0.0.1:{port}/"
+    COVERS.mkdir(exist_ok=True)
+    print("Looking for your games...")
+    Handler.library = Library()
+    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    print(f"Classics Arcade is on at {url}  (close this window to switch it off)")
+    if "--no-browser" not in sys.argv:
+        webbrowser.open(url + ("safe" if "--safe" in sys.argv else ""))
+    server.serve_forever()
+
+
+if __name__ == "__main__":
+    main()
