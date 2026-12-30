@@ -16,12 +16,33 @@ header button { color:#a9abb3; }
 header button[aria-current=true] { color:#fff; font-weight:600; }
 #search { background:#1c1e23; border:1px solid #34373f; border-radius:6px; padding:7px 12px; }
 #search { margin-left:auto; width:min(280px,100%); }
-#systems { display:flex; flex-wrap:wrap; gap:8px; width:100%; }
-#systems button { text-align:left; padding:6px 12px; border-radius:8px; border:1px solid #454954; background:#1c1e23; color:#fff; line-height:1.25; }
-#systems button small { display:block; font-size:11px; color:#a9abb3; }
-#systems button.off { border-color:#24262c; background:#15161a; color:#666a73; }
-#systems button.off small { color:#666a73; }
-#systems button[aria-current=true] { border-color:#fff; outline:1px solid #fff; }
+#systems { width:100%; position:relative; z-index:20; display:flex; flex-wrap:wrap; align-items:flex-start; gap:6px; }
+#systems .pill { margin-top:5px; padding:4px 11px; border-radius:20px; border:1px solid #454954; font-size:12px; font-weight:600; color:#fff; }
+#systems .pill:hover { background:#2d3038; }
+#systems .pill.off { color:#777b84; border-color:#2f323a; }
+#systems .pill[aria-current=true] { background:#fff; border-color:#fff; color:#000; }
+#systems summary { display:inline-block; cursor:pointer; list-style:none; padding:8px 18px; border-radius:8px; background:#23252c; font-weight:600; }
+#systems summary::after { content:" \25BE"; }
+#systems .list { position:absolute; top:100%; left:0; right:0; columns:3 200px; gap:6px; margin-top:8px; padding:10px; border:1px solid #34373f; border-radius:10px; background:#17181d; }
+#systems .hint { column-span:all; font-size:12px; color:#a9abb3; padding:0 10px 8px; }
+#systems .item { display:flex; align-items:center; gap:4px; break-inside:avoid; }
+#systems .item input { flex:none; appearance:none; width:30px; height:17px; border-radius:20px; background:#454954; position:relative; cursor:pointer; }
+#systems .item input::after { content:""; position:absolute; top:2px; left:2px; width:13px; height:13px; border-radius:50%; background:#fff; transition:left .15s; }
+#systems .item input:checked { background:#e8a33d; } #systems .item input:checked::after { left:15px; }
+#systems .item input:disabled { visibility:hidden; }
+#systems .list button { flex:1; min-width:0; display:flex; justify-content:space-between; align-items:baseline; gap:10px; padding:7px 10px; border-radius:6px; text-align:left; color:#fff; }
+#systems .list button:hover, #systems .list button[aria-current=true] { background:#2d3038; }
+#systems .list button small { font-size:11px; color:#a9abb3; }
+#systems .list button.off, #systems .list button.off small { color:#666a73; }
+.bar-row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:10px 4vw 0; }
+.bar-row button, .bar-row input { border:1px solid #454954; border-radius:20px; padding:7px 14px; background:#1c1e23; color:#fff; }
+.bar-row button:hover { background:#2d3038; }
+.colls { display:grid; grid-template-columns:repeat(auto-fill,minmax(210px,1fr)); gap:14px; padding:12px 4vw; }
+.colls button { text-align:left; padding:10px; border-radius:10px; background:#1f2127; color:#fff; }
+.colls button:hover, .colls button:focus-visible { background:#2d3038; }
+.colls .art { display:flex; gap:4px; height:96px; margin-bottom:8px; }
+.colls img { flex:1; min-width:0; height:100%; object-fit:contain; }
+.colls b { display:block; } .colls small { color:#a9abb3; }
 #hero { margin:8px 4vw 0; border-radius:14px; min-height:270px; display:flex; flex-direction:column; justify-content:flex-end; align-items:flex-start; gap:10px; padding:32px; }
 #hero small { color:#d5d6da; text-transform:uppercase; letter-spacing:2px; font-size:12px; }
 #hero h1 { font-size:clamp(28px,4vw,48px); line-height:1.1; max-width:800px; }
@@ -94,8 +115,8 @@ const hue = text => [...text].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360,
 const backdrop = (g, angle) => `linear-gradient(${angle}deg, hsl(${hue(g.system + "x")} 42% 34%), hsl(${(hue(g.system + "x") + hue(g.title) % 50) % 360} 40% 13%))`;
 const favorites = () => lib.games.filter(g => favs.has(g.id));
 const played = () => recent.map(id => lib.games.find(g => g.id === id)).filter(Boolean);
-const systemsWithGames = () => Object.keys(lib.systems).filter(s => lib.games.some(g => g.system === s))
-  .sort((a, b) => !!lib.systems[b].emulator - !!lib.systems[a].emulator);
+const byName = (a, b) => lib.systems[a].name.localeCompare(lib.systems[b].name, undefined, { numeric:true });
+const systemsWithGames = () => Object.keys(lib.systems).filter(s => lib.games.some(g => g.system === s)).sort(byName);
 
 function tile(g) {
   const system = lib.systems[g.system], box = el("div", "tile" + (ready(g) ? "" : " locked"));
@@ -187,9 +208,10 @@ function systemPage(id) {
 }
 
 function hero() {
-  const playable = lib.games.filter(ready);
-  const last = played().find(ready);
+  const playable = lib.games.filter(g => ready(g) && onHome(g));
+  const last = played().find(g => ready(g) && onHome(g));
   featured ||= playable[Math.floor(Math.random() * playable.length)];
+  if (featured && !onHome(featured)) featured = playable[Math.floor(Math.random() * playable.length)];
   const g = last || lib.games.find(x => x.id === featured?.id);
   if (!g) return el("div");
   const box = el("div"); box.id = "hero";
@@ -203,36 +225,115 @@ function hero() {
   return box;
 }
 
-// Every system the arcade knows about; gray means it can't be played yet.
-function renderSystems() {
-  const order = ["nes","snes","n64","gc","wii","gb","gbc","gba","nds","3ds","genesis","sms","gg","dc","ps1","ps2","psp","a26","pce"];
-  const ids = [...order.filter(id => lib.systems[id]), ...Object.keys(lib.systems).filter(id => !order.includes(id))];
-  $("systems").replaceChildren(...ids.map(id => {
-    const system = lib.systems[id], count = lib.games.filter(g => g.system === id).length;
-    const b = button(count && system.emulator ? "" : "off", system.name, () => go(id));
-    b.append(el("small", "", !count ? "No games" : count + (count === 1 ? " game" : " games") + (system.emulator ? "" : " \u00b7 needs " + system.suggest)));
-    b.setAttribute("aria-current", !$("search").value.trim() && view === id);
-    return b;
-  }));
+// Every system the arcade knows about, A to Z; gray means it can't be played yet.
+let hidden = new Set(store("hidden", []));
+const onHome = g => !hidden.has(g.system);
+const plain = text => text.normalize("NFD").toLowerCase().replace(/[^a-z0-9]/g, "");
+// Search results: one section per system (A to Z), oldest release first inside each.
+function searchResults(text) {
+  const found = matches(text);
+  if (!found.length) return [grid("0 results", found, "No games match that search.")];
+  const when = g => g.released || "9999";
+  return [...new Set(found.map(g => g.system))].sort(byName).map(id => {
+    const games = found.filter(g => g.system === id).sort((a, b) => when(a).localeCompare(when(b)) || a.title.localeCompare(b.title));
+    const section = grid(lib.systems[id].name, games, "", lib.systems[id].emulator ? "" : "Needs " + lib.systems[id].suggest);
+    [...section.querySelectorAll(".tile")].forEach((t, i) => {
+      const year = games[i].released?.slice(0, 4) || (games[i].fan ? "Fan-made" : "");
+      if (year) t.querySelector("em").append(" \u00b7 " + year);
+    });
+    return section;
+  });
 }
+// Franchise collections: a saved name that always shows every matching game.
+let collections = store("collections", []);
+const matches = text => { const q = plain(text); return q ? lib.games.filter(g => plain(g.title).includes(q) || plain(g.series || "").includes(q)) : []; };
+const saved = text => collections.find(name => plain(name) === plain(text));
+function addCollection(text) {
+  const name = text.trim().replace(/^./, c => c.toUpperCase());
+  if (!matches(name).length) return false;
+  if (!saved(name)) { collections = [...collections, name].sort((a, b) => a.localeCompare(b)); save("collections", collections); }
+  return true;
+}
+function removeCollection(name) { collections = collections.filter(c => c !== name); save("collections", collections); }
+const barRow = (...items) => { const box = el("div", "bar-row"); box.append(...items); return box; };
+function myList() {
+  const heading = el("h2", "", "Franchise collections");
+  const input = el("input"); input.id = "f-collection"; input.placeholder = "Franchise name, e.g. Zelda"; input.setAttribute("aria-label", "Franchise name"); input.autocomplete = "off";
+  const note = el("span"); note.setAttribute("role", "status");
+  const add = () => { if (addCollection(input.value)) render(); else note.textContent = "No games match that name."; };
+  input.onkeydown = e => { if (e.key === "Enter") add(); };
+  const cards = el("div", "colls");
+  cards.append(...collections.map(name => {
+    const games = matches(name), card = button("", null, () => go("c:" + name)), art = el("div", "art");
+    art.append(...games.filter(g => g.cover).slice(0, 3).map(g => { const img = el("img"); img.src = "/cover/" + g.id; img.alt = ""; return img; }));
+    const systems = new Set(games.map(g => g.system)).size;
+    card.append(art, el("b", "", name), el("small", "", games.length + (games.length === 1 ? " game" : " games") + " \u00b7 " + systems + (systems === 1 ? " system" : " systems")));
+    return card;
+  }));
+  const section = el("section"); section.append(heading, barRow(input, button("", "Add collection", add), note), cards);
+  return [section, grid("Starred games", favorites(), "Tap the star on any game to add it here.")];
+}
+function collectionPage(name) {
+  const title = el("h2", "", name + " collection");
+  return [title, barRow(button("", "\u2190 My List", () => go("list")), button("", "Remove collection", () => { removeCollection(name); go("list"); })), ...searchResults(name)];
+}
+function renderSystems() {
+  const wasOpen = !!$("systems").querySelector("details")?.open;
+  const current = !$("search").value.trim() && lib.systems[view];
+  const menu = el("details"), list = el("div", "list");
+  list.append(el("div", "hint", "Switches choose what shows on Home."), ...Object.keys(lib.systems).sort(byName).map(id => {
+    const system = lib.systems[id], count = lib.games.filter(g => g.system === id).length;
+    const b = button(count && system.emulator ? "" : "off", null, () => go(id));
+    b.append(el("span", "", system.name), el("small", "", count || "\u2013"));
+    b.title = system.name + ": " + (!count ? "No games" : count + (count === 1 ? " game" : " games") + (system.emulator ? "" : " \u00b7 needs " + system.suggest));
+    b.setAttribute("aria-current", current === system);
+    const item = el("div", "item"), toggle = el("input");
+    toggle.type = "checkbox"; toggle.id = "f-home-" + id; toggle.setAttribute("role", "switch");
+    toggle.setAttribute("aria-label", "Show " + system.name + " on Home");
+    toggle.checked = !hidden.has(id); toggle.disabled = !count;
+    toggle.onchange = () => { toggle.checked ? hidden.delete(id) : hidden.add(id); save("hidden", [...hidden]); redraw(); };
+    item.append(b, toggle);
+    return item;
+  }));
+  menu.append(el("summary", "", current ? current.name : "All platforms"), list);
+  menu.open = wasOpen;
+  // One quick-jump pill for each system switched on for Home, A to Z by its label.
+  const pills = systemsWithGames().filter(id => !hidden.has(id))
+    .sort((a, b) => lib.systems[a].short.localeCompare(lib.systems[b].short, undefined, { numeric:true }))
+    .map(id => {
+      const system = lib.systems[id], pill = button("pill" + (system.emulator ? "" : " off"), system.short, () => go(id));
+      pill.title = system.name + (system.emulator ? "" : " \u00b7 needs " + system.suggest);
+      pill.setAttribute("aria-current", current === system);
+      return pill;
+    });
+  $("systems").replaceChildren(menu, ...pills);
+}
+// Clicking anywhere else closes the menu.
+addEventListener("click", e => { const menu = $("systems").querySelector("details"); if (menu && !menu.contains(e.target)) menu.open = false; });
 
 function render() {
   renderSystems();
   const q = $("search").value.trim().toLowerCase(), main = $("main");
   $("home").setAttribute("aria-current", !q && view === "home");
-  $("list").setAttribute("aria-current", !q && view === "list");
+  $("list").setAttribute("aria-current", !q && (view === "list" || view.startsWith("c:")));
   if (q) {
-    const found = lib.games.filter(g => g.title.toLowerCase().includes(q));
-    main.replaceChildren(grid(found.length + " results", found, "No games match that search."));
+    const text = $("search").value.trim(), found = matches(text);
+    const keep = !found.length ? [] : [barRow(saved(text)
+      ? button("", "\u2713 " + saved(text) + " is in My List", () => go("list"))
+      : button("", "+ Save \u201c" + text + "\u201d as a collection", () => { addCollection(text); render(); }))];
+    main.replaceChildren(...keep, ...searchResults(text));
   } else if (view === "list") {
-    main.replaceChildren(grid("My List", favorites(), "Tap the star on any game to add it here."));
+    main.replaceChildren(...myList());
+  } else if (view.startsWith("c:")) {
+    main.replaceChildren(...collectionPage(view.slice(2)));
   } else if (lib.systems[view]) {
     main.replaceChildren(...systemPage(view));
   } else {
     const rows = [hero()];
-    if (played().length) rows.push(row("Continue playing", played()));
-    if (favorites().length) rows.push(row("My List", favorites(), "list"));
-    for (const id of systemsWithGames()) {
+    const recentHere = played().filter(onHome), listHere = favorites().filter(onHome);
+    if (recentHere.length) rows.push(row("Continue playing", recentHere));
+    if (listHere.length) rows.push(row("My List", listHere, "list"));
+    for (const id of systemsWithGames().filter(id => !hidden.has(id))) {
       const s = lib.systems[id];
       rows.push(row(s.name, lib.games.filter(g => g.system === id), id, s.emulator ? "" : "Needs " + s.suggest));
     }
@@ -253,7 +354,7 @@ function redraw() {
   if (control?.startsWith("f-")) $(control)?.focus({ preventScroll:true });
   if (id) document.querySelector(`.go[data-id="${id}"]`)?.focus({ preventScroll:true });
 }
-function go(next) { view = next; filter = fresh(); $("search").value = ""; render(); scrollTo(0, 0); }
+function go(next) { const open = $("systems").querySelector("details"); if (open) open.open = false; view = next; filter = fresh(); $("search").value = ""; render(); scrollTo(0, 0); }
 function toggle(g) { favs.has(g.id) ? favs.delete(g.id) : favs.add(g.id); save("favs", [...favs]); redraw(); }
 
 async function post(url, body) {
@@ -281,6 +382,12 @@ $("rescan").onclick = async () => {
 $("home").onclick = () => go("home");
 $("list").onclick = () => go("list");
 $("search").oninput = () => { render(); scrollTo(0, 0); };
+// Enter jumps from the search box to the first result.
+$("search").addEventListener("keydown", e => {
+  if (e.key !== "Enter") return;
+  e.preventDefault();
+  $("main").querySelector(".tile .go")?.focus();
+});
 
 // Arrow keys and controllers move between tiles.
 function move(dx, dy) {

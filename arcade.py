@@ -232,6 +232,31 @@ def unpack(game):
     return str(target)
 
 
+def plain(text):
+    """Lower case without accents or punctuation, so "Pokemon" finds "Pok\u00e9mon"."""
+    text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode().lower()
+    return re.sub(r"[^a-z0-9]", "", text)
+
+
+# Franchise names a title belongs to but doesn't spell out.
+SERIES = [(r"dragon warrior", "Dragon Quest"), (r"earthbound|mother 3", "Mother EarthBound"),
+          (r"diddy kong", "Donkey Kong"), (r"^yoshi", "Mario"), (r"knuckles", "Sonic"),
+          (r"grand theft auto", "GTA"), (r"teenage mutant", "TMNT")]
+
+
+def series(title):
+    return " ".join(name for pattern, name in SERIES if re.search(pattern, title, re.I))
+
+
+def load_releases():
+    """releases.json: {system: {title: "YYYY-MM"}}. Games not listed sort last."""
+    try:
+        data = json.loads((Path(__file__).parent / "releases.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return {(system, plain(title)): date for system, games in data.items() for title, date in games.items()}
+
+
 class Library:
     def __init__(self):
         self.lock = threading.Lock()
@@ -246,6 +271,7 @@ class Library:
             self.fan_made = cfg.get("fan_made", [])
 
     def public(self):
+        releases = load_releases()
         games = sorted(self.games.values(), key=lambda g: g["title"].lower())
         return {
             "folders": self.folders,
@@ -254,7 +280,10 @@ class Library:
                         for sid, v in SYSTEMS.items()},
             "games": [{"id": g["id"], "system": g["system"], "title": g["title"],
                        "file": g["file"], "cover": bool(g["cover"]),
-                       "fan": is_fan_made(g, self.fan_made)} for g in games],
+                       "fan": is_fan_made(g, self.fan_made),
+                       # fan-made games have no official release date
+                       "released": "" if is_fan_made(g, self.fan_made) else releases.get((g["system"], plain(g["title"])), ""),
+                       "series": series(g["title"])} for g in games],
         }
 
     def launch(self, gid):

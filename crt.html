@@ -71,7 +71,7 @@ html.tv #tv-fx { inset:var(--tv-top) var(--tv-side) var(--tv-bottom); border-rad
 html.tv #tv-open { display:none; }
 @media (max-width:700px) { .tv-panel .speaker, .tv-panel .decor { display:none; } .tv-panel { padding:0 8px; justify-content:space-between; } }
 
-#tv-menu { margin:auto; width:min(380px, 92vw); border:2px solid #555a66; border-radius:14px; background:#17181d; color:#f2f2f4; padding:22px; text-shadow:none; }
+#tv-menu { max-height:90vh; overflow-y:auto; margin:auto; width:min(380px, 92vw); border:2px solid #555a66; border-radius:14px; background:#17181d; color:#f2f2f4; padding:22px; text-shadow:none; }
 #tv-menu::backdrop { background:#000a; }
 #tv-menu h2 { padding:0; margin-bottom:14px; font-size:20px; }
 #tv-menu label { display:flex; justify-content:space-between; align-items:center; padding:9px 0; cursor:pointer; }
