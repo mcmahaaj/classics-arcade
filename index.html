@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="/icon.ico">
 <title>Classics Arcade</title>
 <style>
 * { box-sizing:border-box; margin:0; padding:0; }
@@ -368,20 +369,183 @@ async function post(url, body) {
 }
 let busy = false, timer;
 function toast(text) { $("toast").textContent = text; clearTimeout(timer); timer = setTimeout(() => $("toast").textContent = "", 4000); }
+// ---- playing on the arcade's own screen: switch input, show the boot clip, then lay the game over the screen
+const pause = ms => new Promise(done => setTimeout(done, ms));
+// The shape each console's picture was made for, width over height. Anything not listed was made for a 4:3 TV.
+const SHAPES = { gb:10 / 9, gbc:10 / 9, gba:3 / 2, nds:2 / 3 };
+let shape = 4 / 3, scrolled = 0;
+function fitScreen(sid) {
+  const root = document.documentElement;
+  if (!root.classList.contains("playing")) scrolled = scrollY;
+  shape = SHAPES[sid] || 4 / 3;
+  root.style.setProperty("--ratio", shape); root.classList.add("playing");
+}
+function showLibrary() {
+  document.documentElement.classList.remove("playing");
+  $("input").hidden = true; busy = false; redraw(); scrollTo(0, scrolled);
+}
+// going in or out of fullscreen takes the keyboard from the game; hand it back
+document.addEventListener("fullscreenchange", () => setTimeout(() => post("/api/stage", { spot:spot(), focus:true }).catch(() => {}), 400));
+// Where the TV's screen is, in page pixels. Without the frame it is the window, less a strip for Eject.
+function spot() {
+  const framed = document.documentElement.classList.contains("tv"), shell = document.querySelector("#tv-case .shell");
+  const width = Math.min(innerWidth, (innerHeight - 46) * shape), height = width / shape;
+  const r = framed ? shell.getBoundingClientRect() : { left:(innerWidth - width) / 2, top:(innerHeight - 46 - height) / 2, width, height };
+  return { x:r.left, y:r.top, w:r.width, h:r.height, rx:framed ? 14 : 0, ry:framed ? 14 : 0, dpr:devicePixelRatio,
+           covered:!!document.querySelector("dialog[open]") };
+}
+function cover() {
+  const box = $("input"), s = spot();
+  Object.assign(box.style, { left:s.x + "px", top:s.y + "px", width:s.w + "px", height:s.h + "px", borderRadius:s.rx + "px / " + s.ry + "px" });
+}
+function snow(ms) {
+  const noise = document.createElement("canvas"), pen = noise.getContext("2d");
+  noise.width = 240; noise.height = 180;
+  const picture = pen.createImageData(240, 180);
+  $("input").append(noise);
+  const draw = () => {
+    if (!noise.isConnected) return;
+    for (let i = 0; i < picture.data.length; i += 4) { picture.data.fill(Math.random() * 220, i, i + 3); picture.data[i + 3] = 255; }
+    pen.putImageData(picture, 0, 0);
+    requestAnimationFrame(draw);
+  };
+  draw();
+  return pause(ms).then(() => noise.remove());
+}
+// Your own clip from the intros folder if there is one, else a title card. A click skips it.
+function boot(sid) {
+  const system = lib.systems[sid], box = $("input");
+  if (system.boots && !system.intro) return Promise.resolve(); // the console's real start-up plays with the game
+  const show = document.createElement(system.intro ? "video" : "div");
+  if (system.intro) { show.src = "/intro/" + sid; show.autoplay = true; }
+  else { show.className = "card"; show.append(el("div", "", system.name), el("small", "", "CLASSICS ARCADE")); }
+  box.append(show);
+  return new Promise(done => {
+    const end = () => { show.remove(); box.onclick = null; done(); };
+    box.onclick = end;
+    if (system.intro) { show.onended = show.onerror = end; show.play().catch(end); setTimeout(end, 30000); }
+    else setTimeout(end, 1800);
+  });
+}
+async function switchTo(label) {
+  const box = $("input");
+  cover(); box.hidden = false; box.querySelector(".channel").textContent = label;
+  await snow(650);
+}
+function popped(out) {
+  $("emu").textContent = out ? "\u2715 Hide menus" : "\ud83c\udfae Controls & settings";
+}
+async function emulatorSettings(confirm) {
+  const r = await post("/api/emulator", { confirm });
+  popped(r.popped);
+  if (r.ask) $("emu-ask").showModal(); // the game steps aside while a box is open
+}
+document.addEventListener("click", e => { if (e.target.id === "emu") emulatorSettings(false).catch(() => {}); });
+document.addEventListener("close", e => {
+  if (e.target.id === "emu-ask" && e.target.returnValue === "yes") emulatorSettings(true).catch(() => {});
+  e.target.returnValue = "";
+}, true);
+// ---- the Controllers box: what is plugged in, and where each emulator sets it up
+const PAD_STEPS = {
+  mgba:"Tools \u2192 Settings \u2192 Controllers",
+  project64:"Options \u2192 Configure Controller Plugin",
+  mesen:"Settings \u2192 NES or SNES \u2192 Input",
+  ares:"Settings \u2192 Input",
+  melonds:"Config \u2192 Input and hotkeys",
+  dolphin:"Controllers \u2192 Port 1 \u2192 Configure, then choose your device",
+  "pcsx2-qt":"Settings \u2192 Controllers \u2192 Port 1 \u2192 Automatic Mapping",
+  duckstation:"Settings \u2192 Controllers \u2192 Port 1 \u2192 Automatic Mapping",
+};
+async function findPads() { // ask the server, which looks through the same library the emulators use
+  $("pad-apply").disabled = true;
+  $("pad-found").textContent = "Looking for controllers\u2026";
+  const { pads, error } = await post("/api/controls", {});
+  $("pad-pick").replaceChildren(...(pads || []).map(p => new Option(p.name, p.guid)));
+  $("pad-found").textContent = error || (pads.length ? "" : "No controller found. Connect one, then open this box again.");
+  $("pad-apply").disabled = !pads?.length;
+}
+async function applyPad() {
+  $("pad-apply").disabled = true;
+  $("pad-found").textContent = "Setting up\u2026";
+  const { done, error } = await post("/api/controls", { apply:true, guid:$("pad-pick").value, letters:$("pad-letters").checked });
+  $("pad-apply").disabled = false;
+  if (error) { $("pad-found").textContent = error; return; }
+  const failed = Object.entries(done).filter(([, why]) => why);
+  $("pad-found").textContent = "Set up " + (Object.keys(done).length - failed.length) + " of " + Object.keys(done).length +
+    " emulators." + failed.map(([name, why]) => " " + name.replace("-qt", "") + ": " + why + ".").join("");
+}
+function openPadMenu() {
+  const found = new Map(); // one row per emulator, listing the consoles it plays
+  for (const sid of systemsWithGames()) {
+    const system = lib.systems[sid];
+    if (!system.emulator) continue;
+    const kind = system.emulator.toLowerCase().startsWith("duckstation") ? "duckstation" : system.emulator.toLowerCase();
+    if (!found.has(kind)) found.set(kind, { sid, name:kind === "duckstation" ? "DuckStation" : system.emulator.replace("-qt", ""), consoles:[] });
+    found.get(kind).consoles.push(system.short);
+  }
+  $("pad-menu").querySelector("ul").replaceChildren(...[...found].map(([kind, row]) => {
+    const item = el("li"), text = el("div");
+    text.append(el("b", "", row.name + " \u00b7 " + row.consoles.join(", ")), el("small", "", PAD_STEPS[kind] || "Look for its input settings"));
+    item.append(text, button("", "Open", async () => {
+      const { error } = await post("/api/open", { system:row.sid });
+      if (error) toast(error); else $("pad-menu").close();
+    }));
+    return item;
+  }));
+  $("pad-menu").showModal();
+  findPads();
+}
+document.addEventListener("click", e => {
+  if (e.target.id === "pads") openPadMenu();
+  else if (e.target.id === "pad-apply") applyPad();
+});
+async function backToLibrary() {
+  $("eject").hidden = $("emu").hidden = true; popped(false);
+  await switchTo("TV");
+  showLibrary();
+}
+async function watch() {
+  $("eject").hidden = $("emu").hidden = false;
+  $("input").querySelector(".channel").textContent = "";
+  for (;;) {
+    await pause(200);
+    try {
+      cover();
+      const state = await post("/api/stage", { spot:spot() });
+      if (!state.playing) break;
+      popped(state.popped);
+    }
+    catch { break; }
+  }
+  await backToLibrary();
+}
 async function play(g) {
   if (!g || busy) return;
-  busy = true; toast("Starting " + g.title + "...");
+  busy = true;
   try {
-    const { error } = await post("/api/launch", { id:g.id });
+    fitScreen(g.system);
+    await switchTo("VIDEO 1");
+    await boot(g.system);
+    const { error, onScreen } = await post("/api/launch", { id:g.id, spot:spot() });
     if (error) toast(error);
-    else { recent = [g.id, ...recent.filter(x => x !== g.id)].slice(0, 20); save("recent", recent); redraw(); }
+    else {
+      recent = [g.id, ...recent.filter(x => x !== g.id)].slice(0, 20); save("recent", recent);
+      if (onScreen) return watch(); // busy until the game is ejected
+    }
   } catch { toast("The arcade is switched off. Start it again."); }
-  setTimeout(() => busy = false, 1500);
+  showLibrary();
 }
+// the button and screen come with the TV frame, which is added to the page after this script
+document.addEventListener("click", e => { if (e.target.id === "eject") post("/api/eject").catch(() => {}); });
+// reloading the page while a game is on picks it up again
+post("/api/stage").then(async r => { if (r.playing) { busy = true; fitScreen(r.system); await switchTo("VIDEO 1"); watch(); } }).catch(() => {});
 
 $("rescan").onclick = async () => {
-  toast("Looking for games...");
-  try { lib = await post("/api/rescan"); render(); toast(lib.games.length + " games found"); }
+  toast("Looking for games and box art...");
+  try {
+    lib = await post("/api/rescan"); render();
+    toast(lib.games.length + " games found" + (lib.new_covers ? ", " + lib.new_covers + " new box art" : ""));
+  }
   catch { toast("The arcade is switched off. Start it again."); }
 };
 // The Update button only appears when GitHub has a newer version.

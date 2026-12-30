@@ -55,6 +55,7 @@ for title in ("Pokemon - Emerald Randolocke", "Pokemon - Heart and Soul", "Pokem
     ALIASES["gba", title] = "Pokemon - Emerald Version"
 for title in ("Pokemon Chaos Black", "Pokemon Flora", "Pokemon Gaia", "Pokemon Shiny Gold Sigma", "Pokemon Unbound"):
     ALIASES["gba", title] = "Pokemon - FireRed Version"
+ALIASES["gc", "Pokemon XG"] = "Pokemon XD - Gale of Darkness"
 ALIASES["nds", "Pokémon HeartGold Generations"] = "Pokemon - HeartGold Version"
 for title in ("The Legend of Zelda - The Sealed Palace", "The Legend of Zelda - Voyager of Time", "The Legend of Zelda – Sands of Time Romhack"):
     ALIASES["n64", title] = "The Legend of Zelda - Ocarina of Time"
@@ -108,9 +109,9 @@ def match(system, title, table):
     return table[close[0]] if close else None
 
 
-def main():
-    games = arcade.scan(arcade.load_config()).values()
-    tables, jobs, missing = {}, [], []
+def get_missing(games, dry_run=False):
+    """Fetch box art for every game that has none. Returns (saved, failed, unmatched)."""
+    tables, jobs, missing, failed = {}, [], [], []
     for game in sorted(games, key=lambda g: (g["system"], g["title"])):
         sid = game["system"]
         target = arcade.COVERS / sid / (Path(game["file"]).stem + ".png")
@@ -119,7 +120,11 @@ def main():
         hit = None
         for folder in FOLDERS[sid]:
             if folder not in tables:
-                tables[folder] = index(folder)
+                try:
+                    tables[folder] = index(folder)
+                except OSError as error:  # offline, or the site is down
+                    failed.append(f"{folder}: {error}")
+                    tables[folder] = {}
             hit = match(sid, game["title"], tables[folder])
             if hit:
                 break
@@ -143,11 +148,18 @@ def main():
         except Exception as error:
             return f"{title}: {error}"
 
-    if "--dry-run" not in sys.argv:
-        with ThreadPoolExecutor(6) as pool:
-            failed = [f for f in pool.map(save, jobs) if f]
-        print("failed:", len(failed), *failed[:20], sep="\n  ")
-    print("matched:", len(jobs))
+    if dry_run:
+        return len(jobs), failed, missing
+    with ThreadPoolExecutor(6) as pool:
+        errors = [f for f in pool.map(save, jobs) if f]
+    return len(jobs) - len(errors), failed + errors, missing
+
+
+def main():
+    games = arcade.scan(arcade.load_config()).values()
+    saved, failed, missing = get_missing(games, "--dry-run" in sys.argv)
+    print("failed:", len(failed), *failed[:20], sep="\n  ")
+    print("matched:", saved)
     print("no match:", len(missing), *missing, sep="\n  ")
 
 

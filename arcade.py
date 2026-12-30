@@ -19,12 +19,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import controls
 import tvplayer
 import update
 
 HERE = Path(__file__).resolve().parent
 CONFIG_PATH = Path(os.environ.get("ARCADE_CONFIG", HERE / "config.json"))
 COVERS = HERE / "covers"
+INTROS = HERE / "intros"  # your own boot clips, one per system: gba.mp4, n64.webm ...
 CACHE = HERE / "cache"  # games unpacked from zips; emulators may keep saves here too
 TOKEN = secrets.token_hex(16)
 
@@ -265,9 +267,16 @@ def load_releases():
     return {(system, plain(title)): date for system, games in data.items() for title, date in games.items()}
 
 
+def intro(system):
+    """Your own boot clip for a system, if you added one."""
+    return next((p for p in (INTROS / (system + ext) for ext in (".mp4", ".webm")) if p.is_file()), None)
+
+
 class Library:
     def __init__(self):
         self.lock = threading.Lock()
+        self.playing = {}  # game id -> the emulator running it
+        self.stage = None  # the game on the arcade's own screen
         self.rescan()
 
     def rescan(self):
@@ -277,6 +286,7 @@ class Library:
             self.games = scan(cfg)
             self.folders = cfg["rom_folders"]
             self.fan_made = cfg.get("fan_made", [])
+            self.bios = [Path(f) for f in cfg.get("bios_folders", [])] + [HERE / "bios"]
 
     def public(self):
         releases = load_releases()
@@ -284,7 +294,9 @@ class Library:
         return {
             "folders": self.folders,
             "systems": {sid: {"name": v[0], "short": v[1], "suggest": v[5],
-                              "emulator": Path(self.emulators[sid]).stem if sid in self.emulators else None}
+                              "emulator": Path(self.emulators[sid]).stem if sid in self.emulators else None,
+                              "intro": intro(sid) is not None,
+                              "boots": sid in self.emulators and tvplayer.boot(self.emulators[sid], sid, self.bios) is not None}
                         for sid, v in SYSTEMS.items()},
             "games": [{"id": g["id"], "system": g["system"], "title": g["title"],
                        "file": g["file"], "cover": bool(g["cover"]),
@@ -294,7 +306,7 @@ class Library:
                        "series": series(g["title"])} for g in games],
         }
 
-    def launch(self, gid):
+    def launch(self, gid, spot=None):
         game = self.games.get(gid)
         if not game:
             return "That game is not in the library. Try Scan for games."
@@ -304,15 +316,26 @@ class Library:
             return f"No emulator for {info[0]} yet. Install {info[5]}, then press Scan for games."
         if not os.path.isfile(game["path"]):
             return "The game file has moved. Press Scan for games."
+        if gid in self.playing and self.playing[gid].poll() is None:
+            return f"{game['title']} is already open. Close it first (Eject Game)."
+        name = tvplayer.kind(exe)
+        if tvplayer.missing(exe):
+            return tvplayer.missing(exe)
         args = [exe]
-        if Path(exe).stem.lower() == "ares" and game["system"] == "genesis":
+        if name == "ares" and game["system"] == "genesis":
             args += ["--system", "Mega Drive"]  # a .bin file doesn't say which console it is for
-        name = Path(exe).stem.lower()
-        in_tv = name in tvplayer.TRIM and tvplayer.load_look()["games"]
-        tvplayer.prepare(exe) if in_tv else tvplayer.restore(exe)
-        emulator = subprocess.Popen([*args, unpack(game)], cwd=os.path.dirname(exe))
-        if in_tv:  # show it inside the TV; a separate process, so games open even if it fails
-            subprocess.Popen([sys.executable, str(HERE / "tvplayer.py"), str(emulator.pid), exe])
+        args += tvplayer.boot(exe, game["system"], self.bios, apply=True) or []
+        args += tvplayer.ARGS.get(name, [])  # last: some end with the switch the game file follows
+        home = tvplayer.arcade_window() if sys.platform == "win32" else None
+        on_screen = bool(spot and home and name in tvplayer.TRIM and tvplayer.load_look()["games"])
+        if on_screen and self.stage and self.stage.playing():
+            return f"{self.stage.title} is still on. Eject it first."
+        tvplayer.prepare(exe, spot) if on_screen else tvplayer.restore(exe)
+        tvplayer.quiet(exe)
+        emulator = self.playing[gid] = subprocess.Popen([*args, unpack(game)], cwd=os.path.dirname(exe))
+        if on_screen:
+            self.stage = tvplayer.Stage(emulator, exe, game["title"], home, spot)
+            self.stage.system = game["system"]
         return None
 
 
@@ -343,7 +366,14 @@ class Handler(BaseHTTPRequestHandler):
         if url in ("/", "/safe"):
             page = (HERE / "index.html").read_text(encoding="utf-8").replace("__TOKEN__", TOKEN)
             page = page.replace("</body>", (HERE / "crt.html").read_text(encoding="utf-8") + "</body>")
+            saved = HERE / "import.json"
+            if saved.exists():  # lists and settings brought over from another browser, applied once
+                data = saved.read_text(encoding="utf-8").replace("<", "\\u003c")
+                page = page.replace("<head>", f"<head><script>for (const [k, v] of Object.entries({data})) localStorage[k] ??= v</script>", 1)
+                saved.replace(HERE / "import.done.json")
             return self.send(200, page.encode("utf-8"), "text/html; charset=utf-8")
+        if url == "/icon.ico":
+            return self.send(200, (HERE / "icon.ico").read_bytes(), "image/x-icon")
         if url == "/api/library":
             return self.send(200, self.library.public())
         if url == "/api/look":
@@ -355,6 +385,9 @@ class Handler(BaseHTTPRequestHandler):
             if game and game["cover"]:
                 ext = Path(game["cover"]).suffix[1:].lower().replace("jpg", "jpeg")
                 return self.send(200, Path(game["cover"]).read_bytes(), "image/" + ext)
+        if url.startswith("/intro/") and url[7:] in SYSTEMS and intro(url[7:]):
+            clip = intro(url[7:])
+            return self.send(200, clip.read_bytes(), "video/" + clip.suffix[1:])
         self.send(404, {"error": "not found"})
 
     def do_POST(self):
@@ -364,16 +397,66 @@ class Handler(BaseHTTPRequestHandler):
         length = int(self.headers.get("Content-Length") or 0)
         data = json.loads(self.rfile.read(length) or b"{}")
         if self.path == "/api/launch":
+            spot, before = tvplayer.clean_spot(data.get("spot")), self.library.stage
             try:
-                error = self.library.launch(data.get("id"))
+                error = self.library.launch(data.get("id"), spot)
             except (OSError, zipfile.BadZipFile, RuntimeError) as e:
                 error = f"Could not start the emulator: {e}"
-            return self.send(200, {"error": error})
+            return self.send(200, {"error": error, "onScreen": self.library.stage is not before})
+        if self.path == "/api/controls":
+            stage = self.library.stage
+            if stage and stage.playing():
+                return self.send(200, {"error": "Eject the game first."})
+            pads = controls.devices(self.library.emulators)
+            if not data.get("apply"):
+                return self.send(200, {"pads": [{"name": p["name"], "guid": p["guid"]} for p in pads]})
+            pad = next((p for p in pads if p["guid"] == data.get("guid")), None)
+            if not pad:
+                return self.send(200, {"error": "That controller is no longer connected."})
+            done = controls.apply(self.library.emulators, pad, data.get("letters") is not False)
+            return self.send(200, {"error": None, "done": done})
+        if self.path == "/api/open":  # an emulator by itself, to set up controllers
+            exe = self.library.emulators.get(data.get("system"))
+            stage = self.library.stage
+            if not exe or (stage and stage.playing()):
+                return self.send(200, {"error": "Eject the game first."})
+            tvplayer.open_program(exe)
+            return self.send(200, {"error": None})
+        if self.path == "/api/emulator":  # the Controls & settings button
+            stage = self.library.stage
+            if not (stage and stage.playing()):
+                return self.send(200, {})
+            if stage.name in tvplayer.HAS_MENU:
+                stage.popped = not stage.popped
+                return self.send(200, {"popped": stage.popped})
+            if not data.get("confirm"):
+                return self.send(200, {"ask": True})
+            tvplayer.open_program(stage.exe, stage.process)
+            stage.eject()
+            return self.send(200, {})
+        if self.path in ("/api/stage", "/api/eject"):
+            stage = self.library.stage
+            if not (stage and stage.playing()):
+                return self.send(200, {"playing": None})
+            if self.path == "/api/eject":
+                stage.eject()
+            elif tvplayer.clean_spot(data.get("spot")):
+                stage.spot = tvplayer.clean_spot(data["spot"])
+                if data.get("focus"):
+                    stage.focus()
+            return self.send(200, {"playing": stage.title, "system": stage.system, "popped": stage.popped})
+        if self.path == "/api/quit":  # the app window was closed
+            self.send(200, {})
+            return threading.Thread(target=self.server.shutdown).start()
         if self.path == "/api/look":
             return self.send(200, tvplayer.save_look(data))
         if self.path == "/api/rescan":
             self.library.rescan()
-            return self.send(200, self.library.public())
+            import get_covers  # here, because get_covers imports this file
+            found = get_covers.get_missing(list(self.library.games.values()))[0]
+            if found:
+                self.library.rescan()
+            return self.send(200, dict(self.library.public(), new_covers=found))
         if self.path == "/api/update":
             try:
                 update.install()

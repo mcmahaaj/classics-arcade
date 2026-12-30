@@ -10,7 +10,7 @@ REPO = "mcmahaaj/classics-arcade"
 VERSION_URL = f"https://raw.githubusercontent.com/{REPO}/main/VERSION"
 ZIP_URL = f"https://github.com/{REPO}/archive/refs/heads/main.zip"
 # Belongs to the person running the arcade, so an update never writes here.
-KEEP = {"config.json", "covers", "cache", "python", "tvlook.json", ".git"}
+KEEP = {"config.json", "covers", "cache", "python", "tvlook.json", "import.json", "import.done.json", "intros", "bios", ".git"}
 
 
 def fetch(url, timeout):
@@ -42,7 +42,8 @@ def check():
 def install():
     """Bring the app files up to date. Raises with a readable message if it can't."""
     if (HERE / ".git").exists():  # a git copy updates through git, which won't overwrite local edits
-        result = subprocess.run(["git", "pull", "--ff-only"], cwd=HERE, capture_output=True, text=True, timeout=120)
+        result = subprocess.run(["git", "pull", "--ff-only"], cwd=HERE, capture_output=True, text=True, timeout=120,
+                                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         if result.returncode:
             raise RuntimeError("git pull failed: " + result.stderr.strip()[-200:])
         return

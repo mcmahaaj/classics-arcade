@@ -71,6 +71,21 @@ html.tv #tv-fx { inset:var(--tv-top) var(--tv-side) var(--tv-bottom); border-rad
 html.tv #tv-open { display:none; }
 @media (max-width:700px) { .tv-panel .speaker, .tv-panel .decor { display:none; } .tv-panel { padding:0 8px; justify-content:space-between; } }
 
+#emu-ask { margin:auto; width:min(440px, 92vw); border:2px solid #555a66; border-radius:14px; background:#17181d; color:#f2f2f4; padding:22px; text-shadow:none; }
+#emu-ask::backdrop { background:#000a; }
+#emu-ask p { margin-bottom:12px; }
+#emu-ask button { border:0; border-radius:6px; padding:8px 14px; font-weight:600; cursor:pointer; }
+#pad-menu { margin:auto; width:min(560px, 94vw); max-height:90vh; border:2px solid #555a66; border-radius:14px; background:#17181d; color:#f2f2f4; padding:22px; text-shadow:none; }
+#pad-menu::backdrop { background:#000a; }
+#pad-menu h2 { padding:0; margin-bottom:10px; font-size:20px; }
+#pad-menu p { margin-bottom:8px; } #pad-menu .hint, #pad-menu small { color:#a9abb3; font-size:13px; }
+#pad-menu ul { list-style:none; margin:0; padding:0; }
+#pad-menu li { display:flex; align-items:center; gap:12px; padding:9px 0; border-top:1px solid #34373f; }
+#pad-menu li div { flex:1; } #pad-menu li small { display:block; }
+#pad-menu select { margin-left:8px; max-width:70%; background:#262830; color:#fff; border:1px solid #555a66; border-radius:6px; padding:5px 8px; }
+#pad-apply { background:#f0a83c; color:#1a1205; } #pad-apply:disabled { opacity:.5; cursor:default; }
+#pad-menu button { border:0; border-radius:6px; padding:7px 14px; font-weight:600; cursor:pointer; }
+#pad-menu form { margin-top:14px; text-align:right; }
 #tv-menu input[type=color] { width:44px; height:28px; border:0; background:none; padding:0; }
 #tv-menu input[type=text] { width:190px; height:30px; background:#0d0e11; color:#fff; border:1px solid #454954; border-radius:6px; padding:0 8px; }
 #tv-menu { max-height:90vh; overflow-y:auto; margin:auto; width:min(380px, 92vw); border:2px solid #555a66; border-radius:14px; background:#17181d; color:#f2f2f4; padding:22px; text-shadow:none; }
@@ -86,6 +101,39 @@ html.tv #tv-open { display:none; }
 @keyframes crt-roll { to { top:110% } }
 @keyframes crt-flicker { 50% { background-color:#0000000a } }
 @media (prefers-reduced-motion:reduce) { #tv-fx i { display:none; } #tv-fx { animation:none; } }
+.tv-panel #eject, #eject { flex:none; background:#000a; color:#fff; border:0; border-radius:8px; padding:9px 18px; font-weight:700; cursor:pointer; }
+/* switching the set over to the game: static, an input label, a boot clip */
+#input { position:fixed; z-index:997; overflow:hidden; background:#000; display:flex; align-items:center; justify-content:center; }
+#input[hidden] { display:none; }
+#input canvas, #input video { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; image-rendering:pixelated; }
+#input .channel { position:absolute; top:6%; right:7%; z-index:2; color:#59ff6a; font:bold clamp(18px,4vmin,40px) "Courier New", monospace; text-shadow:2px 2px 0 #000; }
+#input .card { position:relative; text-align:center; color:#fff; font:bold clamp(20px,5vmin,54px) "Courier New", monospace; letter-spacing:4px; animation:boot 1.8s ease-out both; }
+#input .card small { display:block; margin-top:14px; font-size:.4em; color:#a9abb3; }
+@keyframes boot { 0% { opacity:0; transform:scale(1.5); filter:blur(8px) } 30%, 100% { opacity:1; transform:none; filter:none } }
+/* without the frame there is no bottom panel, so keep a strip for the eject button */
+html:not(.tv) #eject { position:fixed; right:120px; bottom:10px; z-index:1002; }
+/* playing: the screen takes the game's own shape, inside a thin bezel, so there are no black bars */
+html.playing { --panel:46px; --screen-w:min(100vw - 48px, (100vh - 70px) * var(--ratio)); --screen-h:calc(var(--screen-w) / var(--ratio));
+  --tv-top:calc((100vh - var(--panel) - var(--screen-h)) / 2); }
+html.playing body { overflow:hidden; }
+html.playing #tv-case .shell { border-radius:14px; box-shadow:inset 0 0 6px 2px #000c, 0 0 0 4px var(--ring1), 0 0 0 8px var(--ring2), 0 0 0 11px var(--ring3), 0 0 0 19px var(--case), 0 0 0 100vmax #0b0a0d; }
+html.playing #tv-case .wall, html.playing #tv-case .board, html.playing #tv-case .screw { display:none; }
+html.playing #tv-fx, html.playing.tv #tv-fx { border-radius:14px; }
+html.playing:not(.tv) body::before { content:""; position:fixed; inset:0; z-index:996; background:#000; }
+html.playing .tv-panel { left:0; right:0; bottom:0; height:30px; justify-content:flex-end; gap:10px; padding:0 14px; opacity:.55; }
+html.playing .tv-panel:hover, html.playing .tv-panel:focus-within { opacity:1; }
+html.playing .tv-panel .name, html.playing .tv-panel .speaker, html.playing .tv-panel .decor, html.playing .tv-panel .led { display:none; }
+html.playing .tv-panel .set { font-size:0; gap:0; }
+html.playing .tv-panel .set .knob { width:22px; height:22px; }
+html.playing .tv-panel .set .knob::after { left:9px; top:2px; height:8px; }
+#emu { flex:none; background:#000a; color:#fff; border:0; border-radius:8px; padding:9px 14px; font-weight:700; cursor:pointer; }
+html:not(.tv) #emu { position:fixed; right:400px; bottom:10px; z-index:1002; }
+#pads { flex:none; background:#000a; color:#fff; border:0; border-radius:8px; padding:9px 14px; font-weight:700; cursor:pointer; }
+html:not(.tv) #pads { position:fixed; right:400px; bottom:10px; z-index:1002; }
+html.playing #pads { display:none; }
+html.playing #emu, html.playing #eject, html.playing #full { padding:4px 12px; font-size:12px; }
+#full { flex:none; background:#000a; color:#fff; border:0; border-radius:8px; padding:9px 14px; font-weight:700; cursor:pointer; }
+html:not(.tv) #full { position:fixed; right:270px; bottom:10px; z-index:1002; }
 </style>
 
 <div class="tv-block t"></div><div class="tv-block b"></div><div class="tv-block l"></div><div class="tv-block r"></div>
@@ -103,16 +151,38 @@ html.tv #tv-open { display:none; }
 <div class="tv-panel">
   <span class="name">CLASSICS ARCADE</span><span class="speaker"></span>
   <button type="button" class="set" aria-label="Visual settings"><span class="knob"></span>SETTINGS</button>
+  <button type="button" id="emu" hidden>&#127918; Controls &amp; settings</button>
+  <button type="button" id="eject" hidden>&#9167; EJECT GAME</button>
+  <button type="button" id="pads">&#127918; Controllers</button>
+  <button type="button" id="full" title="Fill the whole monitor (Esc leaves)">&#9974; Fullscreen</button>
   <span class="knob decor"></span><span class="led"></span>
 </div>
 <button id="tv-open" type="button">&#9881; Settings</button>
+<dialog id="pad-menu" aria-labelledby="pad-title">
+  <h2 id="pad-title">Controllers</h2>
+  <p id="pad-found"></p>
+  <p><label>Controller <select id="pad-pick"></select></label></p>
+  <p><label><input type="checkbox" id="pad-letters" checked> A, B, X and Y match the letters on my controller</label>
+    <small>Off: buttons sit where they did on the original Nintendo pad.</small></p>
+  <p><button type="button" id="pad-apply">Set up every emulator</button></p>
+  <p class="hint">Or open an emulator to change its buttons yourself.</p>
+  <ul></ul>
+  <form method="dialog"><button>Done</button></form>
+</dialog>
+<dialog id="emu-ask">
+  <p>This emulator keeps its settings outside the game. The game will close and the emulator will open.
+     Set up your controller there, close it, then press Play again.</p>
+  <p><b>Save your game first.</b></p>
+  <form method="dialog"><button value="no">Keep playing</button> <button value="yes">Close game and open settings</button></form>
+</dialog>
+<div id="input" hidden><span class="channel"></span></div>
 <dialog id="tv-menu" aria-labelledby="tv-menu-title">
   <h2 id="tv-menu-title">Visual settings</h2>
   <label>TV frame around menus <input type="checkbox" id="opt-tv"></label>
   <label>CRT effect on menus <input type="checkbox" id="opt-crt"></label>
-  <fieldset><legend>When a game opens (Game Boy, GBA, N64)</legend>
-    <label>Inside the TV (default) <input type="radio" name="game-frame" value="on"></label>
-    <label>No TV border <input type="radio" name="game-frame" value="off"></label>
+  <fieldset><legend>When you play</legend>
+    <label>On this screen (default) <input type="radio" name="game-frame" value="on"></label>
+    <label>In its own window <input type="radio" name="game-frame" value="off"></label>
   </fieldset>
   <fieldset><legend>TV style</legend>
     <label>Classic brown <span class="swatch" style="background:#5a422c"></span><input type="radio" name="tv-style" value="brown"></label>
@@ -152,9 +222,12 @@ html.tv #tv-open { display:none; }
   document.querySelector("#tv-case .board").style.clipPath = `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ${hole.join(",")}, ${hole[0]}, 0 0)`;
 
   const mix = (hex, to, amount) => "#" + [1, 3, 5].map(i => Math.round(parseInt(hex.substr(i, 2), 16) * (1 - amount) + to * amount).toString(16).padStart(2, "0")).join("");
+  const pads = document.getElementById("pads"), emu = document.getElementById("emu"), eject = document.getElementById("eject"), full = document.getElementById("full"), panel = document.querySelector(".tv-panel");
+  full.onclick = () => document.fullscreenElement ? document.exitFullscreen() : root.requestFullscreen();
   const apply = () => {
     const style = styles.find(r => r.checked).value, c = cabinet.value;
     root.classList.toggle("tv", tv.checked);
+    for (const button of [emu, eject, pads, full]) tv.checked ? panel.insertBefore(button, panel.querySelector(".set")) : document.body.append(button);
     root.classList.toggle("crt", crt.checked);
     root.dataset.style = style;
     const bright = [1, 3, 5].reduce((sum, i, n) => sum + parseInt(c.substr(i, 2), 16) * [.299, .587, .114][n], 0) > 150;
@@ -192,7 +265,7 @@ html.tv #tv-open { display:none; }
     localStorage.crtFx = crt.checked ? "on" : "off";
     store();
   };
-  addEventListener("focus", refresh); // picks up changes made on the in-game TV
+  addEventListener("focus", refresh);
   for (const button of document.querySelectorAll(".tv-panel .set, #tv-open")) button.onclick = () => menu.showModal();
   menu.querySelector(".done").onclick = () => menu.close();
   menu.onclick = e => { if (e.target === menu) { const r = menu.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) menu.close(); } };
