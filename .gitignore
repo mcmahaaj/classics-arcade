@@ -2,3 +2,6 @@ config.json
 covers/
 cache/
 __pycache__/
+python/
+python-new/
+tvlook.json

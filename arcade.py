@@ -18,6 +18,10 @@ import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import tvplayer
+import update
+
 HERE = Path(__file__).resolve().parent
 CONFIG_PATH = Path(os.environ.get("ARCADE_CONFIG", HERE / "config.json"))
 COVERS = HERE / "covers"
@@ -223,6 +227,10 @@ def unpack(game):
         return game["path"]
     folder = CACHE / game["id"]
     target = folder / re.sub(r'[<>:"/\\|?*]', "_", game["file"])
+    # Many emulators can't open a path of 260 characters or more, so shorten the name if needed.
+    spare = 250 - len(str(folder)) - 1 - len(target.suffix)
+    if len(target.stem) > spare:
+        target = folder / (target.stem[:max(spare, 8)].rstrip(" .") + target.suffix)
     if not target.exists():
         folder.mkdir(parents=True, exist_ok=True)
         partial = target.with_name(target.name + ".part")
@@ -289,14 +297,22 @@ class Library:
     def launch(self, gid):
         game = self.games.get(gid)
         if not game:
-            return "That game is not in the library. Try Rescan."
+            return "That game is not in the library. Try Scan for games."
         exe = self.emulators.get(game["system"])
         if not exe:
             info = SYSTEMS[game["system"]]
-            return f"No emulator for {info[0]} yet. Install {info[5]}, then press Rescan."
+            return f"No emulator for {info[0]} yet. Install {info[5]}, then press Scan for games."
         if not os.path.isfile(game["path"]):
-            return "The game file has moved. Press Rescan."
-        subprocess.Popen([exe, unpack(game)], cwd=os.path.dirname(exe))
+            return "The game file has moved. Press Scan for games."
+        args = [exe]
+        if Path(exe).stem.lower() == "ares" and game["system"] == "genesis":
+            args += ["--system", "Mega Drive"]  # a .bin file doesn't say which console it is for
+        name = Path(exe).stem.lower()
+        in_tv = name in tvplayer.TRIM and tvplayer.load_look()["games"]
+        tvplayer.prepare(exe) if in_tv else tvplayer.restore(exe)
+        emulator = subprocess.Popen([*args, unpack(game)], cwd=os.path.dirname(exe))
+        if in_tv:  # show it inside the TV; a separate process, so games open even if it fails
+            subprocess.Popen([sys.executable, str(HERE / "tvplayer.py"), str(emulator.pid), exe])
         return None
 
 
@@ -330,6 +346,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, page.encode("utf-8"), "text/html; charset=utf-8")
         if url == "/api/library":
             return self.send(200, self.library.public())
+        if url == "/api/look":
+            return self.send(200, {"saved": tvplayer.LOOK_FILE.exists(), "look": tvplayer.load_look()})
+        if url == "/api/update":
+            return self.send(200, {"current": update.current(), "latest": update.check()})
         if url.startswith("/cover/"):
             game = self.library.games.get(url[7:])
             if game and game["cover"]:
@@ -349,9 +369,19 @@ class Handler(BaseHTTPRequestHandler):
             except (OSError, zipfile.BadZipFile, RuntimeError) as e:
                 error = f"Could not start the emulator: {e}"
             return self.send(200, {"error": error})
+        if self.path == "/api/look":
+            return self.send(200, tvplayer.save_look(data))
         if self.path == "/api/rescan":
             self.library.rescan()
             return self.send(200, self.library.public())
+        if self.path == "/api/update":
+            try:
+                update.install()
+            except Exception as e:  # whatever went wrong, say so in the app
+                return self.send(200, {"error": f"Update failed: {e}"})
+            self.send(200, {"error": None})
+            self.server.restart = True
+            return threading.Thread(target=self.server.shutdown).start()
         self.send(404, {"error": "not found"})
 
 
@@ -365,7 +395,11 @@ def main():
     print(f"Classics Arcade is on at {url}  (close this window to switch it off)")
     if "--no-browser" not in sys.argv:
         webbrowser.open(url)
+    server.restart = False
     server.serve_forever()
+    if server.restart:  # run the new code in this same window
+        server.server_close()
+        sys.exit(subprocess.call([sys.executable, str(HERE / "arcade.py"), "--no-browser"]))
 
 
 if __name__ == "__main__":

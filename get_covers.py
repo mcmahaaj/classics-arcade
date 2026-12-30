@@ -11,6 +11,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import arcade
 
 BASE = "https://thumbnails.libretro.com/"
@@ -24,6 +25,7 @@ FOLDERS = {
     "nds": ["Nintendo - Nintendo DS"],
     "gc": ["Nintendo - GameCube"],
     "genesis": ["Sega - Mega Drive - Genesis", "Sega - 32X"],
+    "ps1": ["Sony - PlayStation"],
     "ps2": ["Sony - PlayStation 2"],
 }
 # (system, your title): name on the site, for spellings that differ

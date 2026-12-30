@@ -15,6 +15,9 @@ header b { font-size:20px; letter-spacing:4px; color:#e8a33d; }
 header button { color:#a9abb3; }
 header button[aria-current=true] { color:#fff; font-weight:600; }
 #search { background:#1c1e23; border:1px solid #34373f; border-radius:6px; padding:7px 12px; }
+header #rescan { color:#fff; font-weight:700; padding:8px 18px; border-radius:30px; background:linear-gradient(100deg, #ff3d81, #ff8a1f 55%, #ffc21f); box-shadow:0 0 14px #ff6a3d88; text-shadow:0 1px 2px #0008; white-space:nowrap; }
+header #rescan:hover, header #rescan:focus-visible { filter:brightness(1.15); box-shadow:0 0 20px #ff6a3dcc; }
+#update { background:#e8a33d; color:#000; border:0; border-radius:6px; padding:6px 12px; font-weight:600; }
 #search { margin-left:auto; width:min(280px,100%); }
 #systems { width:100%; position:relative; z-index:20; display:flex; flex-wrap:wrap; align-items:flex-start; gap:6px; }
 #systems .pill { margin-top:5px; padding:4px 11px; border-radius:20px; border:1px solid #454954; font-size:12px; font-weight:600; color:#fff; }
@@ -30,10 +33,11 @@ header button[aria-current=true] { color:#fff; font-weight:600; }
 #systems .item input::after { content:""; position:absolute; top:2px; left:2px; width:13px; height:13px; border-radius:50%; background:#fff; transition:left .15s; }
 #systems .item input:checked { background:#e8a33d; } #systems .item input:checked::after { left:15px; }
 #systems .item input:disabled { visibility:hidden; }
-#systems .list button { flex:1; min-width:0; display:flex; justify-content:space-between; align-items:baseline; gap:10px; padding:7px 10px; border-radius:6px; text-align:left; color:#fff; }
-#systems .list button:hover, #systems .list button[aria-current=true] { background:#2d3038; }
-#systems .list button small { font-size:11px; color:#a9abb3; }
-#systems .list button.off, #systems .list button.off small { color:#666a73; }
+#systems .list label { flex:1; min-width:0; display:flex; justify-content:space-between; align-items:baseline; gap:10px; padding:7px 10px; border-radius:6px; color:#fff; cursor:pointer; }
+#systems .list label:hover { background:#2d3038; }
+#systems .list label small { font-size:11px; color:#a9abb3; }
+#systems .list label.off, #systems .list label.off small { color:#666a73; }
+#systems .list label.empty { cursor:default; background:none; }
 .bar-row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:10px 4vw 0; }
 .bar-row button, .bar-row input { border:1px solid #454954; border-radius:20px; padding:7px 14px; background:#1c1e23; color:#fff; }
 .bar-row button:hover { background:#2d3038; }
@@ -90,8 +94,9 @@ h2 button { font-size:13px; color:#a9abb3; margin-left:auto; }
   <b>CLASSICS ARCADE</b>
   <button id="home">Home</button>
   <button id="list">My List</button>
+  <button id="rescan">Scan for games</button>
   <input id="search" type="search" placeholder="Search games" aria-label="Search games" autocomplete="off">
-  <button id="rescan">Rescan</button>
+  <button id="update" hidden></button>
   <nav id="systems" aria-label="All systems"></nav>
 </header>
 <main id="main"><p class="empty">Loading your games...</p></main>
@@ -283,10 +288,11 @@ function renderSystems() {
   const menu = el("details"), list = el("div", "list");
   list.append(el("div", "hint", "Switches choose what shows on Home."), ...Object.keys(lib.systems).sort(byName).map(id => {
     const system = lib.systems[id], count = lib.games.filter(g => g.system === id).length;
-    const b = button(count && system.emulator ? "" : "off", null, () => go(id));
+    // the row only flips its switch; the pills are what open a system
+    const b = el("label", (count && system.emulator ? "" : "off") + (count ? "" : " empty"));
+    b.htmlFor = "f-home-" + id;
     b.append(el("span", "", system.name), el("small", "", count || "\u2013"));
     b.title = system.name + ": " + (!count ? "No games" : count + (count === 1 ? " game" : " games") + (system.emulator ? "" : " \u00b7 needs " + system.suggest));
-    b.setAttribute("aria-current", current === system);
     const item = el("div", "item"), toggle = el("input");
     toggle.type = "checkbox"; toggle.id = "f-home-" + id; toggle.setAttribute("role", "switch");
     toggle.setAttribute("aria-label", "Show " + system.name + " on Home");
@@ -295,13 +301,12 @@ function renderSystems() {
     item.append(b, toggle);
     return item;
   }));
-  menu.append(el("summary", "", current ? current.name : "All platforms"), list);
+  menu.append(el("summary", "", "Platforms"), list);
   menu.open = wasOpen;
-  // One quick-jump pill for each system switched on for Home, A to Z by its label.
+  // One quick-jump pill for each system switched on for Home, in the same order as the menu.
   const pills = systemsWithGames().filter(id => !hidden.has(id))
-    .sort((a, b) => lib.systems[a].short.localeCompare(lib.systems[b].short, undefined, { numeric:true }))
     .map(id => {
-      const system = lib.systems[id], pill = button("pill" + (system.emulator ? "" : " off"), system.short, () => go(id));
+      const system = lib.systems[id], pill = button("pill" + (system.emulator ? "" : " off"), system.short, () => go(current === system ? "home" : id)); // click again to leave
       pill.title = system.name + (system.emulator ? "" : " \u00b7 needs " + system.suggest);
       pill.setAttribute("aria-current", current === system);
       return pill;
@@ -379,6 +384,28 @@ $("rescan").onclick = async () => {
   try { lib = await post("/api/rescan"); render(); toast(lib.games.length + " games found"); }
   catch { toast("The arcade is switched off. Start it again."); }
 };
+// The Update button only appears when GitHub has a newer version.
+async function checkForUpdate() {
+  try {
+    const { latest } = await (await fetch("/api/update")).json();
+    $("update").hidden = !latest;
+    if (latest) $("update").textContent = "Update to " + latest;
+  } catch {}
+}
+$("update").onclick = async () => {
+  $("update").disabled = true; toast("Updating...");
+  try {
+    const { error } = await post("/api/update");
+    if (error) { toast(error); $("update").disabled = false; return; }
+  } catch { toast("The arcade is switched off. Start it again."); $("update").disabled = false; return; }
+  toast("Updated. Restarting...");
+  for (let i = 0; i < 40; i++) {
+    await new Promise(r => setTimeout(r, 1000));
+    try { if ((await fetch("/api/library")).ok) return location.reload(); } catch {}
+  }
+  toast("Start the arcade again to finish updating.");
+};
+checkForUpdate(); setInterval(checkForUpdate, 6 * 60 * 60 * 1000);
 $("home").onclick = () => go("home");
 $("list").onclick = () => go("list");
 $("search").oninput = () => { render(); scrollTo(0, 0); };

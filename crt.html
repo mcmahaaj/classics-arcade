@@ -71,6 +71,8 @@ html.tv #tv-fx { inset:var(--tv-top) var(--tv-side) var(--tv-bottom); border-rad
 html.tv #tv-open { display:none; }
 @media (max-width:700px) { .tv-panel .speaker, .tv-panel .decor { display:none; } .tv-panel { padding:0 8px; justify-content:space-between; } }
 
+#tv-menu input[type=color] { width:44px; height:28px; border:0; background:none; padding:0; }
+#tv-menu input[type=text] { width:190px; height:30px; background:#0d0e11; color:#fff; border:1px solid #454954; border-radius:6px; padding:0 8px; }
 #tv-menu { max-height:90vh; overflow-y:auto; margin:auto; width:min(380px, 92vw); border:2px solid #555a66; border-radius:14px; background:#17181d; color:#f2f2f4; padding:22px; text-shadow:none; }
 #tv-menu::backdrop { background:#000a; }
 #tv-menu h2 { padding:0; margin-bottom:14px; font-size:20px; }
@@ -106,12 +108,23 @@ html.tv #tv-open { display:none; }
 <button id="tv-open" type="button">&#9881; Settings</button>
 <dialog id="tv-menu" aria-labelledby="tv-menu-title">
   <h2 id="tv-menu-title">Visual settings</h2>
-  <label>TV frame <input type="checkbox" id="opt-tv"></label>
-  <label>CRT screen effect <input type="checkbox" id="opt-crt"></label>
+  <label>TV frame around menus <input type="checkbox" id="opt-tv"></label>
+  <label>CRT effect on menus <input type="checkbox" id="opt-crt"></label>
+  <fieldset><legend>When a game opens (Game Boy, GBA, N64)</legend>
+    <label>Inside the TV (default) <input type="radio" name="game-frame" value="on"></label>
+    <label>No TV border <input type="radio" name="game-frame" value="off"></label>
+  </fieldset>
   <fieldset><legend>TV style</legend>
     <label>Classic brown <span class="swatch" style="background:#5a422c"></span><input type="radio" name="tv-style" value="brown"></label>
     <label>Handheld purple <span class="swatch" style="background:#5b3f99"></span><input type="radio" name="tv-style" value="grape"></label>
     <label>See-through <span class="swatch" style="background:linear-gradient(120deg, #cfe0f2aa, #14603a)"></span><input type="radio" name="tv-style" value="clear"></label>
+    <label>My colors <span class="swatch" id="swatch-custom"></span><input type="radio" name="tv-style" value="custom"></label>
+  </fieldset>
+  <fieldset><legend>Make it yours</legend>
+    <label>Cabinet color <input type="color" id="opt-cabinet"></label>
+    <label>Trim color <input type="color" id="opt-trim"></label>
+    <label>Name on the TV <input type="text" id="opt-name" maxlength="24"></label>
+    <label>Speaker grille <input type="checkbox" id="opt-speaker"></label>
   </fieldset>
   <button type="button" class="done">Done</button>
 </dialog>
@@ -120,10 +133,12 @@ html.tv #tv-open { display:none; }
   const root = document.documentElement, menu = document.getElementById("tv-menu");
   const tv = document.getElementById("opt-tv"), crt = document.getElementById("opt-crt");
   const styles = [...menu.querySelectorAll("[name=tv-style]")];
+  const frames = [...menu.querySelectorAll("[name=game-frame]")];
+  const cabinet = document.getElementById("opt-cabinet"), trim = document.getElementById("opt-trim");
+  const title = document.getElementById("opt-name"), speaker = document.getElementById("opt-speaker");
   const off = localStorage.crt === "off"; // the earlier single switch
   tv.checked = (localStorage.tvFrame || (off ? "off" : "on")) === "on";
   crt.checked = (localStorage.crtFx || (off ? "off" : "on")) === "on";
-  (styles.find(r => r.value === localStorage.tvStyle) || styles[0]).checked = true;
 
   // The circuit board must not cover the picture: cut a rounded hole where the screen is.
   const hole = [], corner = (x, y, from) => {
@@ -136,21 +151,52 @@ html.tv #tv-open { display:none; }
   corner(left, top, 180); corner(right, top, 270); corner(right, bottom, 0); corner(left, bottom, 90);
   document.querySelector("#tv-case .board").style.clipPath = `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ${hole.join(",")}, ${hole[0]}, 0 0)`;
 
+  const mix = (hex, to, amount) => "#" + [1, 3, 5].map(i => Math.round(parseInt(hex.substr(i, 2), 16) * (1 - amount) + to * amount).toString(16).padStart(2, "0")).join("");
   const apply = () => {
+    const style = styles.find(r => r.checked).value, c = cabinet.value;
     root.classList.toggle("tv", tv.checked);
     root.classList.toggle("crt", crt.checked);
-    root.dataset.style = styles.find(r => r.checked).value;
+    root.dataset.style = style;
+    const bright = [1, 3, 5].reduce((sum, i, n) => sum + parseInt(c.substr(i, 2), 16) * [.299, .587, .114][n], 0) > 150;
+    const mine = { "--case":c, "--ring1":mix(c, 0, .75), "--ring2":trim.value, "--ring3":mix(c, 0, .55), "--ring4":mix(c, 255, .18), "--ink":bright ? "#1a1a1a" : "#fff", "--slot":mix(c, 0, .65) };
+    for (const [key, value] of Object.entries(mine)) style === "custom" ? root.style.setProperty(key, value) : root.style.removeProperty(key);
+    document.getElementById("swatch-custom").style.background = `linear-gradient(120deg, ${c} 70%, ${trim.value} 70%)`;
+    document.querySelector(".tv-panel .name").textContent = title.value;
+    document.querySelector(".tv-panel .speaker").style.visibility = speaker.checked ? "" : "hidden";
   };
-  menu.onchange = () => {
+  // The TV's look is saved by the arcade itself, so the in-game TV matches and can change it too.
+  const show = look => {
+    (styles.find(r => r.value === look.style) || styles[0]).checked = true;
+    (frames.find(r => r.value === (look.games ? "on" : "off"))).checked = true;
+    cabinet.value = look.cabinet; trim.value = look.trim; title.value = look.name; speaker.checked = look.speaker;
+    apply();
+  };
+  const store = () => fetch("/api/look", { method:"POST", headers:{ "X-Arcade-Token":TOKEN }, body:JSON.stringify({
+    style:root.dataset.style, cabinet:cabinet.value, trim:trim.value, name:title.value, speaker:speaker.checked,
+    games:frames.find(r => r.checked).value === "on" }) }).catch(() => {});
+  const refresh = async () => {
+    try {
+      const { saved, look } = await (await fetch("/api/look")).json();
+      if (!saved) { // carry over choices made before the look was saved by the arcade
+        look.style = localStorage.tvStyle || look.style;
+        look.games = localStorage.gameFrame !== "off";
+      }
+      show(look);
+      if (!saved) store();
+    } catch { apply(); }
+  };
+  menu.onchange = e => {
+    if (e.target === cabinet || e.target === trim) styles.find(r => r.value === "custom").checked = true;
     apply();
     localStorage.tvFrame = tv.checked ? "on" : "off";
     localStorage.crtFx = crt.checked ? "on" : "off";
-    localStorage.tvStyle = root.dataset.style;
+    store();
   };
+  addEventListener("focus", refresh); // picks up changes made on the in-game TV
   for (const button of document.querySelectorAll(".tv-panel .set, #tv-open")) button.onclick = () => menu.showModal();
   menu.querySelector(".done").onclick = () => menu.close();
   menu.onclick = e => { if (e.target === menu) { const r = menu.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) menu.close(); } };
   menu.onkeydown = e => e.stopPropagation(); // keep arrows and typing from moving the games behind
-  apply();
+  refresh();
 }
 </script>
