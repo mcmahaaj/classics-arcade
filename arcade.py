@@ -133,7 +133,7 @@ def find_emulators(cfg):
 NOT_EMULATORS = re.compile(r"setup|install|unins|updat", re.I)  # installers share their program's name
 # Places that are never somebody's games, on top of SKIP_DIRS.
 SYSTEM_DIRS = {"programdata", "$windows.~bt", "$windows.~ws", "msocache", "perflogs", "recovery", "winsxs",
-               "__pycache__", "site-packages", "windowsapps", "$sysreset", "temp", "tmp"}
+               "__pycache__", "delta games", "site-packages", "windowsapps", "$sysreset", "temp", "tmp"}
 CLOUD_ONLY = 0x1000 | 0x400000  # a file that would be downloaded just by opening it
 
 
@@ -350,6 +350,42 @@ def intro(system):
     return next((p for p in (INTROS / (system + ext) for ext in (".mp4", ".webm")) if p.is_file()), None)
 
 
+# ---- a copy of new games for the phone -------------------------------------------------------------
+
+DELTA_SYSTEMS = ("nes", "snes", "n64", "gb", "gbc", "gba", "nds", "genesis")  # what the Delta app can play
+PHONE_GAMES = Path.home() / "iCloudDrive" / "Delta Games"  # make this folder to switch the copying on
+mirroring = threading.Lock()
+
+
+def mirror_to_phone(games, folder=PHONE_GAMES):
+    """Copy games the phone doesn't have yet into its iCloud Drive folder. Returns how many."""
+    copied = 0
+    with mirroring:
+        if not folder.is_dir():
+            return 0
+        for game in games:
+            if game["system"] not in DELTA_SYSTEMS:
+                continue
+            into = folder / SYSTEMS[game["system"]][0]
+            target = into / re.sub(r'[<>:"/\\|?*]', "_", Path(game["file"]).name)
+            if target.exists():
+                continue
+            partial = target.with_name(target.name + ".part")
+            try:
+                into.mkdir(exist_ok=True)
+                if game["member"]:
+                    with zipfile.ZipFile(game["path"]) as z, z.open(game["member"]) as src, open(partial, "wb") as out:
+                        shutil.copyfileobj(src, out)
+                else:
+                    shutil.copyfile(game["path"], partial)
+                partial.replace(target)
+                copied += 1
+            except (OSError, zipfile.BadZipFile, RuntimeError, NotImplementedError) as e:
+                print(f"Could not copy {game['title']} for the phone: {e}")
+                partial.unlink(missing_ok=True)
+    return copied
+
+
 class Library:
     def __init__(self):
         self.lock = threading.Lock()
@@ -366,6 +402,7 @@ class Library:
             self.folders = cfg["rom_folders"]
             self.fan_made = cfg.get("fan_made", [])
             self.bios = [Path(f) for f in cfg.get("bios_folders", [])] + [HERE / "bios"]
+        threading.Thread(target=mirror_to_phone, args=(list(self.games.values()),), daemon=True).start()
 
     def find_everything(self):
         """Search every drive, then scan what was found. Runs in the background."""

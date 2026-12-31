@@ -66,6 +66,9 @@ To release an update, raise the number in `VERSION` and push to `main`.
 The first run writes `config.json`. To choose your folders yourself, copy
 `config.example.json` to `config.json` and edit it, then press **Scan for games**.
 
+**Games on your phone.** If there is a folder called `Delta Games` in iCloud Drive, games that the Delta app
+can play are copied into it whenever the arcade starts or scans.
+
 **Search whole PC** looks through every drive for games and emulators and adds the folders it finds. It only
 reads, and it doesn't install emulators.
 
