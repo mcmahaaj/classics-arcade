@@ -10,7 +10,7 @@ REPO = "mcmahaaj/classics-arcade"
 VERSION_URL = f"https://raw.githubusercontent.com/{REPO}/main/VERSION"
 ZIP_URL = f"https://github.com/{REPO}/archive/refs/heads/main.zip"
 # Belongs to the person running the arcade, so an update never writes here.
-KEEP = {"config.json", "covers", "cache", "python", "tvlook.json", "import.json", "import.done.json", "intros", "bios", ".git"}
+KEEP = {"config.json", "covers", "cache", "python", "tvlook.json", "sound.json", "sync.json", "sync-secret.json", "save-backups", "import.json", "import.done.json", "intros", "bios", ".git"}
 
 
 def fetch(url, timeout):

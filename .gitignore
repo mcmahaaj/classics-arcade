@@ -5,6 +5,10 @@ __pycache__/
 python/
 python-new/
 tvlook.json
+sound.json
+sync.json
+sync-secret.json
+save-backups/
 import.json
 import.done.json
 intros/

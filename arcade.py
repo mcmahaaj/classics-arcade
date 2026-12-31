@@ -20,6 +20,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import controls
+import phonesync
+import sound
 import tvplayer
 import update
 
@@ -110,7 +112,7 @@ def find_emulators(cfg):
     for root in roots:
         if root and os.path.isdir(root):
             for d, files in walk(root, 4):
-                exes += [d / f for f in files if f.lower().endswith(".exe")]
+                exes += [d / f for f in files if f.lower().endswith(".exe") and not NOT_EMULATORS.search(f)]
     found = {}
     for sid, info in SYSTEMS.items():
         override = cfg["emulators"].get(sid)
@@ -124,6 +126,82 @@ def find_emulators(cfg):
                 found[sid] = str(hit)
                 break
     return found
+
+
+# ---- searching the whole PC for games and emulators ------------------------------------------------
+
+NOT_EMULATORS = re.compile(r"setup|install|unins|updat", re.I)  # installers share their program's name
+# Places that are never somebody's games, on top of SKIP_DIRS.
+SYSTEM_DIRS = {"programdata", "$windows.~bt", "$windows.~ws", "msocache", "perflogs", "recovery", "winsxs",
+               "__pycache__", "site-packages", "windowsapps", "$sysreset", "temp", "tmp"}
+CLOUD_ONLY = 0x1000 | 0x400000  # a file that would be downloaded just by opening it
+
+
+def drives():
+    """Every disk in this PC, including plugged-in ones; not network shares or discs."""
+    if sys.platform != "win32":
+        return [str(Path.home())]
+    import ctypes
+    mask = ctypes.windll.kernel32.GetLogicalDrives()
+    letters = [f"{chr(65 + i)}:\\" for i in range(26) if mask >> i & 1]
+    return [d for d in letters if ctypes.windll.kernel32.GetDriveTypeW(d) in (2, 3)]
+
+
+def search_pc(roots, progress=None):
+    """Look through `roots` for games and emulators. Reads only.
+    Returns the folders holding games, the folders holding emulators, and the number of game files."""
+    patterns = [re.compile(re.escape(p).replace(r"\*", ".*"), re.I) for p in {p for v in SYSTEMS.values() for p in v[4]}]
+    game_dirs, emulator_dirs, games, looked = set(), set(), 0, 0
+    skip = SKIP_DIRS | SYSTEM_DIRS
+    for root in roots:
+        for d, dirs, files in os.walk(root):
+            dirs[:] = [x for x in dirs if x.lower() not in skip and not x.startswith(("$", ".")) and "bios" not in x.lower()]
+            folder = Path(d)
+            if len(folder.parts) > 10 or folder == HERE:
+                dirs[:] = []
+                continue
+            looked += 1
+            here = 0
+            for f in files:
+                ext = os.path.splitext(f)[1].lower()
+                if ext == ".exe":
+                    if not NOT_EMULATORS.search(f) and any(rx.fullmatch(f) for rx in patterns):
+                        emulator_dirs.add(d)
+                elif ext == ".zip":
+                    try:
+                        if not os.stat(folder / f).st_file_attributes & CLOUD_ONLY:
+                            here += sum(1 for _ in zip_games(folder / f))
+                    except (OSError, AttributeError, RuntimeError, NotImplementedError):
+                        pass
+                elif ext in EXT_TO_SYSTEM.keys() | DISC_EXTS | {".7z"} and identify(folder / f):
+                    try:
+                        here += ext in (".cue", ".gdi") or os.path.getsize(folder / f) >= 16 * 1024  # smaller is something else
+                    except OSError:
+                        pass
+            if here:
+                game_dirs.add(d)
+                games += here
+            if progress and looked % 200 == 0:
+                progress(looked, games)
+    # one folder per game (common with discs): list the folder that holds them all instead
+    beside = {}
+    for d in game_dirs:
+        beside.setdefault(str(Path(d).parent), []).append(d)
+    for parent, children in beside.items():
+        if len(children) >= 3 and len(Path(parent).parts) > 1 and Path(parent) != Path.home():
+            game_dirs = game_dirs.difference(children) | {parent}
+    # a folder inside another one on the list is already covered by it (the scan goes a few levels down)
+    covered = lambda d: any(str(p) in game_dirs and len(Path(d).parts) - len(p.parts) <= 5 for p in Path(d).parents)
+    return sorted(d for d in game_dirs if not covered(d)), sorted(emulator_dirs), games
+
+
+def remember_found(game_dirs, emulator_dirs):
+    """Add what a search turned up to the settings, keeping everything already there."""
+    cfg = load_config()
+    for key, found in (("rom_folders", game_dirs), ("emulator_folders", emulator_dirs)):
+        known = {os.path.normcase(os.path.normpath(p)) for p in cfg[key]}
+        cfg[key] += [p for p in found if os.path.normcase(os.path.normpath(p)) not in known]
+    save_config(cfg)
 
 
 def folder_system(folder, allowed):
@@ -275,6 +353,7 @@ def intro(system):
 class Library:
     def __init__(self):
         self.lock = threading.Lock()
+        self.search = {"running": False}  # the whole-PC search, for the page to follow
         self.playing = {}  # game id -> the emulator running it
         self.stage = None  # the game on the arcade's own screen
         self.rescan()
@@ -287,6 +366,29 @@ class Library:
             self.folders = cfg["rom_folders"]
             self.fan_made = cfg.get("fan_made", [])
             self.bios = [Path(f) for f in cfg.get("bios_folders", [])] + [HERE / "bios"]
+
+    def find_everything(self):
+        """Search every drive, then scan what was found. Runs in the background."""
+        def run():
+            try:
+                found = search_pc(drives(), lambda looked, games: self.search.update(looked=looked, games=games))
+                remember_found(*found[:2])
+                self.search.update(stage="Adding games and box art")
+                self.rescan()
+                import get_covers  # here, because get_covers imports this file
+                if get_covers.get_missing(list(self.games.values()))[0]:
+                    self.rescan()
+                self.search = {"running": False, "done": True, "total": len(self.games),
+                               "emulators": len(set(self.emulators.values())),
+                               "needs": sorted({SYSTEMS[g["system"]][5] for g in self.games.values()
+                                                if g["system"] not in self.emulators})}
+            except Exception as e:  # whatever went wrong, say so in the app
+                self.search = {"running": False, "done": True, "error": f"The search failed: {e}"}
+
+        if not self.search["running"]:
+            self.search = {"running": True, "looked": 0, "games": 0, "stage": "Searching your drives"}
+            threading.Thread(target=run, daemon=True).start()
+        return self.search
 
     def public(self):
         releases = load_releases()
@@ -332,7 +434,11 @@ class Library:
             return f"{self.stage.title} is still on. Eject it first."
         tvplayer.prepare(exe, spot) if on_screen else tvplayer.restore(exe)
         tvplayer.quiet(exe)
-        emulator = self.playing[gid] = subprocess.Popen([*args, unpack(game)], cwd=os.path.dirname(exe))
+        rom = unpack(game)
+        link = phonesync.before(exe, rom, game["system"])
+        emulator = self.playing[gid] = subprocess.Popen([*args, rom], cwd=os.path.dirname(exe))
+        phonesync.after(emulator, link)
+        sound.follow(emulator, game["system"])
         if on_screen:
             self.stage = tvplayer.Stage(emulator, exe, game["title"], home, spot)
             self.stage.system = game["system"]
@@ -378,6 +484,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, self.library.public())
         if url == "/api/look":
             return self.send(200, {"saved": tvplayer.LOOK_FILE.exists(), "look": tvplayer.load_look()})
+        if url == "/api/find":
+            return self.send(200, self.library.search)
+        if url == "/api/sync":
+            news, phonesync.news[:] = list(phonesync.news), []
+            return self.send(200, dict(phonesync.status(), news=news))
+        if url == "/api/sound":
+            return self.send(200, sound.load())
         if url == "/api/update":
             return self.send(200, {"current": update.current(), "latest": update.check()})
         if url.startswith("/cover/"):
@@ -444,12 +557,31 @@ class Handler(BaseHTTPRequestHandler):
                 stage.spot = tvplayer.clean_spot(data["spot"])
                 if data.get("focus"):
                     stage.focus()
-            return self.send(200, {"playing": stage.title, "system": stage.system, "popped": stage.popped})
+            ask, stage.ask = stage.ask, False
+            return self.send(200, {"playing": stage.title, "system": stage.system, "popped": stage.popped, "ask": ask})
         if self.path == "/api/quit":  # the app window was closed
             self.send(200, {})
             return threading.Thread(target=self.server.shutdown).start()
+        if self.path == "/api/sync":
+            error = url = None
+            if data.get("action") == "switch":
+                phonesync.turn(data.get("on") is True)
+            elif data.get("action") == "code":
+                url = phonesync.start_connect(data.get("key"))
+                error = None if url else "That doesn't look like an app key."
+                if url:
+                    webbrowser.open(url)  # in your own browser, where you sign in to Dropbox
+            elif data.get("action") == "connect":
+                error = phonesync.finish_connect(data.get("code"))
+            elif data.get("action") == "disconnect":
+                phonesync.disconnect()
+            return self.send(200, dict(phonesync.status(), error=error))
+        if self.path == "/api/sound":
+            return self.send(200, sound.save(data))
         if self.path == "/api/look":
             return self.send(200, tvplayer.save_look(data))
+        if self.path == "/api/find":
+            return self.send(200, self.library.find_everything())
         if self.path == "/api/rescan":
             self.library.rescan()
             import get_covers  # here, because get_covers imports this file

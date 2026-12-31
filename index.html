@@ -10,7 +10,8 @@
 body { background:#101114; color:#f2f2f4; font:16px/1.4 "Segoe UI", system-ui, sans-serif; padding-bottom:60px; }
 button, input, select { font:inherit; color:inherit; }
 button { cursor:pointer; border:0; background:none; }
-:focus-visible { outline:3px solid #fff; outline-offset:2px; }
+:focus-visible, html.pad :focus { outline:3px solid #fff; outline-offset:2px; }
+html.pad .tile:focus-within .go { outline:3px solid #fff; outline-offset:2px; }
 header { display:flex; flex-wrap:wrap; align-items:center; gap:10px 24px; padding:14px 4vw; background:#101114f2; }
 header b { font-size:20px; letter-spacing:4px; color:#e8a33d; }
 header button { color:#a9abb3; }
@@ -19,7 +20,7 @@ header button[aria-current=true] { color:#fff; font-weight:600; }
 header #rescan { color:#fff; font-weight:700; padding:8px 18px; border-radius:30px; background:linear-gradient(100deg, #ff3d81, #ff8a1f 55%, #ffc21f); box-shadow:0 0 14px #ff6a3d88; text-shadow:0 1px 2px #0008; white-space:nowrap; }
 header #rescan:hover, header #rescan:focus-visible { filter:brightness(1.15); box-shadow:0 0 20px #ff6a3dcc; }
 #update { background:#e8a33d; color:#000; border:0; border-radius:6px; padding:6px 12px; font-weight:600; }
-#search { margin-left:auto; width:min(280px,100%); }
+#search { margin-left:auto; flex:1 1 150px; max-width:280px; min-width:0; }
 #systems { width:100%; position:relative; z-index:20; display:flex; flex-wrap:wrap; align-items:flex-start; gap:6px; }
 #systems .pill { margin-top:5px; padding:4px 11px; border-radius:20px; border:1px solid #454954; font-size:12px; font-weight:600; color:#fff; }
 #systems .pill:hover { background:#2d3038; }
@@ -84,6 +85,9 @@ h2 button { font-size:13px; color:#a9abb3; margin-left:auto; }
 .filters button { white-space:nowrap; } .filters button { border:1px solid #34373f; border-radius:20px; padding:6px 14px; color:#c9cbd1; }
 .filters button[aria-pressed=true] { background:#fff; border-color:#fff; color:#000; }
 .empty { padding:30px 4vw; color:#a9abb3; }
+.welcome { display:flex; flex-direction:column; align-items:center; gap:16px; text-align:center; padding:10vh 4vw; }
+.welcome button { font-size:22px; font-weight:700; padding:16px 40px; border-radius:40px; background:linear-gradient(100deg, #ff3d81, #ff8a1f 55%, #ffc21f); }
+header #find { border:1px solid #454954; border-radius:30px; padding:7px 14px; white-space:nowrap; }
 #toast { position:fixed; bottom:20px; left:50%; transform:translateX(-50%); background:#fff; color:#000; padding:12px 20px; border-radius:8px; font-weight:600; width:max-content; max-width:90vw; z-index:9; }
 #toast:empty { display:none; }
 @media (hover:none) { .star { opacity:1; } }
@@ -96,6 +100,7 @@ h2 button { font-size:13px; color:#a9abb3; margin-left:auto; }
   <button id="home">Home</button>
   <button id="list">My List</button>
   <button id="rescan">Scan for games</button>
+  <button id="find">Search whole PC</button>
   <input id="search" type="search" placeholder="Search games" aria-label="Search games" autocomplete="off">
   <button id="update" hidden></button>
   <nav id="systems" aria-label="All systems"></nav>
@@ -343,6 +348,13 @@ function render() {
       const s = lib.systems[id];
       rows.push(row(s.name, lib.games.filter(g => g.system === id), id, s.emulator ? "" : "Needs " + s.suggest));
     }
+    if (!lib.games.length) {
+      const welcome = el("div", "welcome");
+      welcome.append(el("h1", "", "Let's find your games"),
+        el("p", "", "One press searches every drive on this PC for games and emulators. Nothing is moved or changed."),
+        button("", "Find my games", findEverything));
+      rows.splice(0, rows.length, welcome);
+    }
     main.replaceChildren(...rows);
   }
 }
@@ -369,6 +381,15 @@ async function post(url, body) {
 }
 let busy = false, timer;
 function toast(text) { $("toast").textContent = text; clearTimeout(timer); timer = setTimeout(() => $("toast").textContent = "", 4000); }
+// how loud: one level for everything and one per console, changed in Settings
+let sound = { volume:100, systems:{} };
+fetch("/api/sound").then(r => r.json()).then(data => sound = data).catch(() => {});
+const loudness = sid => sound.volume * (sound.systems[sid] ?? 100) / 10000;
+// what phone sync has to say: before a game starts, and once its save has been sent
+async function syncNews() {
+  try { const { news } = await (await fetch("/api/sync")).json(); if (news.length) toast(news.join(" ")); } catch {}
+}
+setInterval(syncNews, 3000);
 // ---- playing on the arcade's own screen: switch input, show the boot clip, then lay the game over the screen
 const pause = ms => new Promise(done => setTimeout(done, ms));
 // The shape each console's picture was made for, width over height. Anything not listed was made for a 4:3 TV.
@@ -417,7 +438,7 @@ function boot(sid) {
   const system = lib.systems[sid], box = $("input");
   if (system.boots && !system.intro) return Promise.resolve(); // the console's real start-up plays with the game
   const show = document.createElement(system.intro ? "video" : "div");
-  if (system.intro) { show.src = "/intro/" + sid; show.autoplay = true; }
+  if (system.intro) { show.src = "/intro/" + sid; show.autoplay = true; show.volume = loudness(sid); }
   else { show.className = "card"; show.append(el("div", "", system.name), el("small", "", "CLASSICS ARCADE")); }
   box.append(show);
   return new Promise(done => {
@@ -442,7 +463,8 @@ async function emulatorSettings(confirm) {
 }
 document.addEventListener("click", e => { if (e.target.id === "emu") emulatorSettings(false).catch(() => {}); });
 document.addEventListener("close", e => {
-  if (e.target.id === "emu-ask" && e.target.returnValue === "yes") emulatorSettings(true).catch(() => {});
+  if (e.target.id !== "emu-ask") return;
+  if (e.target.returnValue === "yes") emulatorSettings(true).catch(() => {});
   e.target.returnValue = "";
 }, true);
 // ---- the Controllers box: what is plugged in, and where each emulator sets it up
@@ -499,8 +521,31 @@ document.addEventListener("click", e => {
   if (e.target.id === "pads") openPadMenu();
   else if (e.target.id === "pad-apply") applyPad();
 });
+// the hiss and thump of an old set switching channels, at the game volume
+function staticSound(seconds = .65) {
+  if (!sound.volume) return;
+  const audio = new AudioContext(), length = Math.round(audio.sampleRate * seconds);
+  const buffer = audio.createBuffer(1, length, audio.sampleRate), wave = buffer.getChannelData(0);
+  for (let i = 0; i < length; i++) wave[i] = (Math.random() * 2 - 1) * (Math.random() < .002 ? 1 : .45); // hiss, with the odd crackle
+  const hiss = audio.createBufferSource(), soften = audio.createBiquadFilter(), level = audio.createGain();
+  hiss.buffer = buffer;
+  soften.type = "bandpass"; soften.frequency.value = 2400; soften.Q.value = .5;
+  const loud = .3 * sound.volume / 100, now = audio.currentTime;
+  level.gain.setValueAtTime(.0001, now);
+  level.gain.exponentialRampToValueAtTime(loud, now + .02);
+  level.gain.setValueAtTime(loud, now + seconds * .55);
+  level.gain.exponentialRampToValueAtTime(.0001, now + seconds);
+  const thump = audio.createOscillator(), weight = audio.createGain();
+  thump.frequency.setValueAtTime(110, now); thump.frequency.exponentialRampToValueAtTime(40, now + .14);
+  weight.gain.setValueAtTime(loud * .8, now); weight.gain.exponentialRampToValueAtTime(.0001, now + .16);
+  hiss.connect(soften).connect(level).connect(audio.destination);
+  thump.connect(weight).connect(audio.destination);
+  hiss.onended = () => audio.close();
+  hiss.start(); thump.start(); thump.stop(now + .18);
+}
 async function backToLibrary() {
   $("eject").hidden = $("emu").hidden = true; popped(false);
+  staticSound();
   await switchTo("TV");
   showLibrary();
 }
@@ -514,6 +559,7 @@ async function watch() {
       const state = await post("/api/stage", { spot:spot() });
       if (!state.playing) break;
       popped(state.popped);
+      if (state.ask) askEject();
     }
     catch { break; }
   }
@@ -536,7 +582,10 @@ async function play(g) {
   showLibrary();
 }
 // the button and screen come with the TV frame, which is added to the page after this script
-document.addEventListener("click", e => { if (e.target.id === "eject") post("/api/eject").catch(() => {}); });
+// ejecting loses anything not saved inside the game, so ask first (the button, or Esc)
+function askEject() { if (!document.querySelector("dialog[open]")) { $("eject-ask").returnValue = ""; $("eject-ask").showModal(); } }
+document.addEventListener("click", e => { if (e.target.id === "eject") askEject(); });
+document.addEventListener("close", e => { if (e.target.id === "eject-ask" && e.target.returnValue === "yes") post("/api/eject").catch(() => {}); }, true);
 // reloading the page while a game is on picks it up again
 post("/api/stage").then(async r => { if (r.playing) { busy = true; fitScreen(r.system); await switchTo("VIDEO 1"); watch(); } }).catch(() => {});
 
@@ -548,6 +597,28 @@ $("rescan").onclick = async () => {
   }
   catch { toast("The arcade is switched off. Start it again."); }
 };
+// one button that looks through every drive for games and emulators
+async function followSearch() {
+  for (;;) {
+    let state;
+    try { state = await (await fetch("/api/find")).json(); } catch { return; }
+    if (!state.running) {
+      if (!state.done) return;
+      if (state.error) return toast(state.error);
+      lib = await (await fetch("/api/library")).json(); featured = null; render();
+      return toast(`Found ${state.total} games and ${state.emulators} emulators.` +
+        (state.needs.length ? ` To play everything, install: ${state.needs.join(", ")}.` : ""));
+    }
+    toast(`${state.stage}... ${state.games} game files so far (${state.looked.toLocaleString()} folders)`);
+    await pause(700);
+  }
+}
+async function findEverything() {
+  try { await post("/api/find"); followSearch(); }
+  catch { toast("The arcade is switched off. Start it again."); }
+}
+$("find").onclick = findEverything;
+fetch("/api/find").then(r => r.json()).then(s => s.running && followSearch()).catch(() => {});
 // The Update button only appears when GitHub has a newer version.
 async function checkForUpdate() {
   try {
@@ -599,28 +670,111 @@ function move(dx, dy) {
 }
 const ARROWS = { ArrowLeft:[-1,0], ArrowRight:[1,0], ArrowUp:[0,-1], ArrowDown:[0,1] };
 addEventListener("keydown", e => {
+  if (e.key === "Escape" && document.querySelector("dialog[open]")) return; // Esc just closes the box
+  if (e.key === "Escape" && document.documentElement.classList.contains("playing")) { e.preventDefault(); return askEject(); }
   if (e.ctrlKey || e.metaKey || e.altKey || e.target.tagName === "SELECT") return;
   const typing = e.target.tagName === "INPUT";
   if (ARROWS[e.key] && !(typing && ARROWS[e.key][0])) { e.preventDefault(); move(...ARROWS[e.key]); }
   else if (e.key === "Escape") go("home");
   else if (!typing && e.key.length === 1 && e.key !== " ") ($("f-text") || $("search")).focus();
 });
-let held = {};
-(function poll() {
-  const pad = [...navigator.getGamepads()].find(Boolean);
-  if (pad && document.hasFocus()) {
-    const b = i => pad.buttons[i]?.pressed;
-    const actions = { up:[b(12) || pad.axes[1] < -.5, () => move(0, -1)], down:[b(13) || pad.axes[1] > .5, () => move(0, 1)],
-      left:[b(14) || pad.axes[0] < -.5, () => move(-1, 0)], right:[b(15) || pad.axes[0] > .5, () => move(1, 0)],
-      a:[b(0), () => document.activeElement.click()], back:[b(1), () => go("home")],
-      y:[b(3), () => toggle(lib.games.find(g => g.id === document.activeElement.dataset.id) || {})] };
-    for (const [name, [on, run]] of Object.entries(actions)) {
-      if (!on) delete held[name];
-      else if (!held[name]) { held[name] = true; run(); }
-    }
+// ---- controllers: every button, switch and game in the menus can be reached without a mouse
+const root = document.documentElement;
+const openDialog = () => [...document.querySelectorAll("dialog[open]")].pop();
+// what the controller can land on: whatever is showing, minus things it can't work (typing, color pickers)
+const reachable = () => [...(openDialog() || document).querySelectorAll("button, summary, select, input:not([type=search], [type=text], [type=color], :not([type]))")]
+  .filter(n => !n.disabled && !n.matches(".star, .arrow, h2 button") && n.checkVisibility());
+let lastSpot;
+const BAR = "#pads, #full, #eject, #emu, #tv-open, .tv-panel .set"; // stays put while the page scrolls
+function land(node) {
+  if (!node) return;
+  node.focus({ preventScroll:true });
+  node.scrollIntoView({ block:"nearest", inline:"nearest" });
+  lastSpot = node.getBoundingClientRect();
+}
+const middle = r => [r.left + r.width / 2, r.top + r.height / 2];
+const gap = (a1, a2, b1, b2) => Math.max(0, b1 - a2, a1 - b2);
+function steer(dx, dy) {
+  const all = reachable(), now = document.activeElement;
+  if (!all.includes(now)) { // nothing picked yet, or the screen was redrawn: start where we were
+    const near = n => { const [x, y] = middle(n.getBoundingClientRect()), [px, py] = middle(lastSpot); return Math.hypot(x - px, y - py); };
+    return land(lastSpot ? all.sort((a, b) => near(a) - near(b))[0] : all.find(n => n.matches(".primary")) || all[0]);
   }
+  if (dx && now.type === "range") {
+    now.value = +now.value + dx * 10;
+    for (const kind of ["input", "change"]) now.dispatchEvent(new Event(kind, { bubbles:true }));
+    return;
+  }
+  if (dx && now.tagName === "SELECT") { // left and right flip through a drop-down's choices
+    const next = Math.min(now.options.length - 1, Math.max(0, now.selectedIndex + dx));
+    if (next !== now.selectedIndex) { now.selectedIndex = next; now.dispatchEvent(new Event("change", { bubbles:true })); land($(now.id) || now); }
+    return;
+  }
+  const from = now.getBoundingClientRect(), [x, y] = middle(from);
+  let ahead = all.filter(n => n !== now).map(n => {
+    const r = n.getBoundingClientRect(), [cx, cy] = middle(r);
+    const along = dx ? (cx - x) * dx : (cy - y) * dy, across = dx ? gap(from.top, from.bottom, r.top, r.bottom) : gap(from.left, from.right, r.left, r.right);
+    return { n, along, across, off:dx ? Math.abs(cy - y) : Math.abs(cx - x), edge:dy > 0 ? r.top - from.bottom : from.top - r.bottom };
+  }).filter(c => c.along > 4 && (dx ? c.across === 0 : c.edge > -12));
+  const page = ahead.filter(c => !c.n.matches(BAR));
+  if (dy && page.length && !now.matches(BAR)) ahead = page;
+  if (!ahead.length) { if (dy) scrollBy({ top:dy * innerHeight * .5 }); return; }
+  if (dx) ahead.sort((a, b) => a.along - b.along);
+  else { // the next line up or down, then the closest thing on that line
+    const line = Math.min(...ahead.map(c => c.edge));
+    ahead.splice(0, ahead.length, ...ahead.filter(c => c.edge < line + 16).sort((a, b) => a.across - b.across || a.off - b.off));
+  }
+  land(ahead[0].n);
+}
+function press() {
+  const now = document.activeElement;
+  if (!reachable().includes(now)) return steer(0, 1);
+  lastSpot = now.getBoundingClientRect();
+  if (now.tagName === "SELECT") { now.selectedIndex = (now.selectedIndex + 1) % now.options.length; now.dispatchEvent(new Event("change", { bubbles:true })); land($(now.id) || now); }
+  else now.click();
+}
+function back() {
+  const box = openDialog(), menu = $("systems").querySelector("details");
+  if (box) box.close();
+  else if (menu?.open) { menu.open = false; land(menu.querySelector("summary")); }
+  else if (view !== "home" || $("search").value) go("home");
+  else scrollTo({ top:0 });
+}
+// shoulder buttons step through Home and each system
+function hop(step) {
+  if (openDialog()) return;
+  const places = ["home", ...systemsWithGames().filter(id => !hidden.has(id))];
+  go(places[(Math.max(0, places.indexOf(view)) + step + places.length) % places.length]);
+  land($("main").querySelector(".go"));
+}
+function star() {
+  const g = lib.games.find(g => g.id === document.activeElement?.dataset?.id);
+  if (g) toggle(g);
+}
+const held = new Map(); // button name -> when it next repeats
+let away = true;
+(function poll(time) {
   requestAnimationFrame(poll);
+  // only real gamepads: some keyboards show up as joysticks with an axis stuck to one side
+  const pads = [...navigator.getGamepads()].filter(p => p?.mapping === "standard");
+  const b = i => pads.some(p => p.buttons[i]?.pressed), tilt = (i, way) => pads.some(p => p.axes[i] * way > .5);
+  const down = { up:b(12) || tilt(1, -1), down:b(13) || tilt(1, 1), left:b(14) || tilt(0, -1), right:b(15) || tilt(0, 1),
+                 a:b(0), b:b(1), y:b(3), lb:b(4), rb:b(5), select:b(8), start:b(9) };
+  if (!document.hasFocus()) { away = true; return; }
+  const run = { up:() => steer(0, -1), down:() => steer(0, 1), left:() => steer(-1, 0), right:() => steer(1, 0), a:press, b:back, y:star,
+                lb:() => hop(-1), rb:() => hop(1), select:() => openDialog() || land(reachable().find(n => n.matches(BAR))), start:() => openDialog() ? back() : document.querySelector(".tv-panel .set").click() };
+  for (const [name, on] of Object.entries(down)) {
+    if (!on) { held.delete(name); continue; }
+    if (away) { held.set(name, Infinity); continue; } // held over from a game: wait for it to be let go
+    if (held.has(name) && !(time >= held.get(name))) continue;
+    held.set(name, /up|down|left|right/.test(name) ? time + (held.has(name) ? 120 : 400) : Infinity);
+    root.classList.add("pad");
+    if (root.classList.contains("playing") && !openDialog()) { if (name === "a") $("input").click(); continue; } // the game has the controller; A skips a boot clip
+    run[name]();
+  }
+  away = false;
 })();
+addEventListener("mousemove", () => root.classList.remove("pad"));
 
 fetch("/api/library").then(r => r.json()).then(data => {
   lib = data;

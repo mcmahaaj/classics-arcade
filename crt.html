@@ -94,10 +94,10 @@ html.fx-fringe.fx-glow body { text-shadow:1px 0 #ff005066, -1px 0 #00dcff66, 0 0
 html.tv #tv-open { display:none; }
 @media (max-width:700px) { .tv-panel .speaker, .tv-panel .decor { display:none; } .tv-panel { padding:0 8px; justify-content:space-between; } }
 
-#emu-ask { margin:auto; width:min(440px, 92vw); border:2px solid #555a66; border-radius:14px; background:#17181d; color:#f2f2f4; padding:22px; text-shadow:none; }
-#emu-ask::backdrop { background:#000a; }
-#emu-ask p { margin-bottom:12px; }
-#emu-ask button { border:0; border-radius:6px; padding:8px 14px; font-weight:600; cursor:pointer; }
+#emu-ask, #eject-ask { margin:auto; width:min(440px, 92vw); border:2px solid #555a66; border-radius:14px; background:#17181d; color:#f2f2f4; padding:22px; text-shadow:none; }
+#emu-ask::backdrop, #eject-ask::backdrop { background:#000a; }
+#emu-ask p, #eject-ask p { margin-bottom:12px; }
+#emu-ask button, #eject-ask button { border:0; border-radius:6px; padding:8px 14px; font-weight:600; cursor:pointer; }
 #pad-menu { margin:auto; width:min(560px, 94vw); max-height:90vh; border:2px solid #555a66; border-radius:14px; background:#17181d; color:#f2f2f4; padding:22px; text-shadow:none; }
 #pad-menu::backdrop { background:#000a; }
 #pad-menu h2 { padding:0; margin-bottom:10px; font-size:20px; }
@@ -117,8 +117,14 @@ html.tv #tv-open { display:none; }
 #tv-menu::backdrop { background:#0005; } /* light, so effects can be seen changing */
 #tv-menu h2 { padding:0; margin-bottom:14px; font-size:20px; }
 #tv-menu label { display:flex; justify-content:space-between; align-items:center; padding:9px 0; cursor:pointer; }
+#tv-menu input[type=range] { width:150px; }
+#tv-menu .level { margin:0 8px 0 auto; color:#a9abb3; font-size:13px; }
+#tv-menu summary { cursor:pointer; padding:6px 0; }
 #tv-menu input { width:20px; height:20px; accent-color:#e8a33d; }
 #tv-menu fieldset { border:0; margin-top:8px; }
+#tv-menu .hint { font-size:13px; color:#a9abb3; margin:4px 0 8px; }
+#tv-menu #sync input[type=text] { width:200px; margin-bottom:6px; }
+#tv-menu #sync button { border:0; border-radius:6px; padding:6px 12px; font-weight:600; cursor:pointer; }
 #tv-menu legend { color:#a9abb3; font-size:13px; padding-bottom:4px; }
 #tv-menu .swatch { width:44px; height:24px; border-radius:6px; border:2px solid #fff5; margin-left:auto; margin-right:12px; }
 #tv-menu .done { display:block; margin:16px 0 0 auto; background:#fff; color:#000; border:0; border-radius:6px; padding:8px 22px; font-weight:600; cursor:pointer; }
@@ -176,7 +182,7 @@ html:not(.tv) #full { position:fixed; right:270px; bottom:10px; z-index:1002; }
 <div id="tv-fx" aria-hidden="true"><i class="glow"></i><i class="mask"></i><i class="scan"></i><i class="noise"></i><i class="roll"></i><i class="curve"></i><i class="glare"></i></div>
 <div class="tv-panel">
   <span class="name">CLASSICS ARCADE</span><span class="speaker"></span>
-  <button type="button" class="set" aria-label="Visual settings"><span class="knob"></span>SETTINGS</button>
+  <button type="button" class="set" aria-label="Settings"><span class="knob"></span>SETTINGS</button>
   <button type="button" id="emu" hidden>&#127918; Controls &amp; settings</button>
   <button type="button" id="eject" hidden>&#9167; EJECT GAME</button>
   <button type="button" id="pads">&#127918; Controllers</button>
@@ -201,12 +207,21 @@ html:not(.tv) #full { position:fixed; right:270px; bottom:10px; z-index:1002; }
   <p><b>Save your game first.</b></p>
   <form method="dialog"><button value="no">Keep playing</button> <button value="yes">Close game and open settings</button></form>
 </dialog>
+<dialog id="eject-ask">
+  <p><b>Are you sure you want to eject?</b></p>
+  <p>Save inside the game first. Anything you haven't saved will be lost.</p>
+  <form method="dialog"><button value="no" autofocus>Keep playing</button> <button value="yes">Eject</button></form>
+</dialog>
 <div id="input" hidden><span class="channel"></span></div>
 <dialog id="tv-menu" aria-labelledby="tv-menu-title">
-  <h2 id="tv-menu-title">Visual settings</h2>
+  <h2 id="tv-menu-title">Settings</h2>
+  <fieldset id="sound"><legend>Sound</legend>
+    <label>Game volume <span class="level"></span><input type="range" min="0" max="100" step="5" data-sound=""></label>
+    <details><summary>Each console</summary><div></div></details>
+  </fieldset>
   <label>TV frame around menus <input type="checkbox" id="opt-tv"></label>
   <label>Screen glare <input type="checkbox" id="opt-glare"></label>
-  <fieldset><legend>Old-TV picture (menus only, games stay as they are)</legend>
+  <fieldset><legend>Old-TV picture</legend>
     <label>CRT effects <input type="checkbox" id="opt-crt"></label>
     <label class="part">Scanlines <input type="checkbox" data-fx="scan"></label>
     <label class="part">Color phosphor stripes <input type="checkbox" data-fx="mask"></label>
@@ -216,9 +231,21 @@ html:not(.tv) #full { position:fixed; right:270px; bottom:10px; z-index:1002; }
     <label class="part">Static grain <input type="checkbox" data-fx="noise"></label>
     <label class="part">Flicker and rolling bar <input type="checkbox" data-fx="motion"></label>
   </fieldset>
+  <fieldset id="sync" hidden><legend>Phone saves (Delta)</legend>
+    <label>Keep saves in step with my phone <input type="checkbox" id="sync-on"></label>
+    <p class="hint" id="sync-state"></p>
+    <details id="sync-setup"><summary>Set up sending saves to the phone</summary>
+      <p class="hint">Once only. At dropbox.com/developers/apps choose Create app, Scoped access, Full Dropbox.
+        On its Permissions tab tick files.metadata.read and Submit. Then copy the App key here.</p>
+      <p><input type="text" id="sync-key" placeholder="App key" aria-label="App key" autocomplete="off"> <button type="button" data-sync="code">Get a code</button></p>
+      <p><input type="text" id="sync-code" placeholder="Code from Dropbox" aria-label="Code from Dropbox" autocomplete="off"> <button type="button" data-sync="connect">Connect</button></p>
+    </details>
+    <p><button type="button" data-sync="disconnect" id="sync-off">Disconnect Dropbox</button></p>
+  </fieldset>
   <fieldset><legend>When you play</legend>
     <label>On this screen (default) <input type="radio" name="game-frame" value="on"></label>
     <label>In its own window <input type="radio" name="game-frame" value="off"></label>
+    <label>CRT effects and glare over games <input type="checkbox" id="opt-over"></label>
   </fieldset>
   <fieldset><legend>TV style</legend>
     <label>Classic brown <span class="swatch" style="background:#5a422c"></span><input type="radio" name="tv-style" value="brown"></label>
@@ -243,6 +270,7 @@ html:not(.tv) #full { position:fixed; right:270px; bottom:10px; z-index:1002; }
   const cabinet = document.getElementById("opt-cabinet"), trim = document.getElementById("opt-trim");
   const title = document.getElementById("opt-name"), speaker = document.getElementById("opt-speaker");
   const off = localStorage.crt === "off"; // the earlier single switch
+  const over = document.getElementById("opt-over");
   const glare = document.getElementById("opt-glare"), parts = [...menu.querySelectorAll("[data-fx]")];
   // grain is on request only; everything else starts on
   let fx = {}; try { fx = JSON.parse(localStorage.crtParts || "{}"); } catch {}
@@ -269,7 +297,7 @@ html:not(.tv) #full { position:fixed; right:270px; bottom:10px; z-index:1002; }
 
   const mix = (hex, to, amount) => "#" + [1, 3, 5].map(i => Math.round(parseInt(hex.substr(i, 2), 16) * (1 - amount) + to * amount).toString(16).padStart(2, "0")).join("");
   const pads = document.getElementById("pads"), emu = document.getElementById("emu"), eject = document.getElementById("eject"), full = document.getElementById("full"), panel = document.querySelector(".tv-panel");
-  full.onclick = () => document.fullscreenElement ? document.exitFullscreen() : root.requestFullscreen();
+  full.onclick = () => document.fullscreenElement ? document.exitFullscreen() : root.requestFullscreen().catch(() => toast("Fullscreen needs a mouse click"));
   const apply = () => {
     const style = styles.find(r => r.checked).value, c = cabinet.value;
     root.classList.toggle("tv", tv.checked);
@@ -290,11 +318,14 @@ html:not(.tv) #full { position:fixed; right:270px; bottom:10px; z-index:1002; }
     (styles.find(r => r.value === look.style) || styles[0]).checked = true;
     (frames.find(r => r.value === (look.games ? "on" : "off"))).checked = true;
     cabinet.value = look.cabinet; trim.value = look.trim; title.value = look.name; speaker.checked = look.speaker;
+    over.checked = look.over;
     apply();
   };
   const store = () => fetch("/api/look", { method:"POST", headers:{ "X-Arcade-Token":TOKEN }, body:JSON.stringify({
     style:root.dataset.style, cabinet:cabinet.value, trim:trim.value, name:title.value, speaker:speaker.checked,
-    games:frames.find(r => r.checked).value === "on" }) }).catch(() => {});
+    games:frames.find(r => r.checked).value === "on", over:over.checked,
+    // over a game: the effects that can be laid on top of a picture, as chosen above
+    fx:[...parts.filter(box => crt.checked && box.checked).map(box => box.dataset.fx), ...(glare.checked ? ["glare"] : [])] }) }).catch(() => {});
   const refresh = async () => {
     try {
       const { saved, look } = await (await fetch("/api/look")).json();
@@ -306,7 +337,48 @@ html:not(.tv) #full { position:fixed; right:270px; bottom:10px; z-index:1002; }
       if (!saved) store();
     } catch { apply(); }
   };
+  // sliders: the overall level, then each console you have games for
+  const speakers = document.getElementById("sound");
+  const slider = box => {
+    const key = box.dataset.sound, value = key ? sound.systems[key] ?? 100 : sound.volume;
+    box.value = value; box.previousElementSibling.textContent = value + "%";
+  };
+  const showSound = () => {
+    speakers.querySelector("details div").replaceChildren(...systemsWithGames().map(id => {
+      const row = el("label", "part", lib.systems[id].name), box = el("input");
+      box.type = "range"; box.min = 0; box.max = 100; box.step = 5; box.dataset.sound = id;
+      row.append(el("span", "level"), box);
+      return row;
+    }));
+    speakers.querySelectorAll("[data-sound]").forEach(slider);
+  };
+  speakers.oninput = e => {
+    const key = e.target.dataset.sound, value = +e.target.value;
+    if (key) sound.systems[key] = value; else sound.volume = value;
+    slider(e.target);
+    post("/api/sound", sound).catch(() => {});
+  };
+  // phone saves: shown only where Delta has synced to Dropbox
+  const sync = document.getElementById("sync"), syncOn = document.getElementById("sync-on");
+  const showSync = state => {
+    sync.hidden = !state.found;
+    syncOn.checked = state.on;
+    document.getElementById("sync-setup").hidden = state.connected;
+    document.getElementById("sync-off").hidden = !state.connected;
+    document.getElementById("sync-state").textContent = state.error || (state.connected
+      ? "Saves go both ways. Close the game on one before playing it on the other."
+      : "Phone saves load here. Sending PC saves to the phone needs the setup below.");
+  };
+  const syncSend = data => post("/api/sync", data).then(showSync).catch(() => {});
+  sync.onclick = e => {
+    const action = e.target.dataset.sync;
+    if (action) syncSend({ action, key:document.getElementById("sync-key").value, code:document.getElementById("sync-code").value });
+  };
+  sync.onkeydown = e => { if (e.key === "Enter" && e.target.type === "text") e.preventDefault(); };
   menu.onchange = e => {
+    if (e.target === syncOn) return syncSend({ action:"switch", on:syncOn.checked });
+    if (e.target.id?.startsWith("sync-")) return;
+    if (e.target.dataset.sound !== undefined) return;
     if (e.target === cabinet || e.target === trim) styles.find(r => r.value === "custom").checked = true;
     apply();
     localStorage.tvFrame = tv.checked ? "on" : "off";
@@ -316,7 +388,7 @@ html:not(.tv) #full { position:fixed; right:270px; bottom:10px; z-index:1002; }
     store();
   };
   addEventListener("focus", refresh);
-  for (const button of document.querySelectorAll(".tv-panel .set, #tv-open")) button.onclick = () => menu.showModal();
+  for (const button of document.querySelectorAll(".tv-panel .set, #tv-open")) button.onclick = () => { showSound(); fetch("/api/sync").then(r => r.json()).then(showSync).catch(() => {}); menu.showModal(); };
   menu.querySelector(".done").onclick = () => menu.close();
   menu.onclick = e => { if (e.target === menu) { const r = menu.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) menu.close(); } };
   menu.onkeydown = e => e.stopPropagation(); // keep arrows and typing from moving the games behind

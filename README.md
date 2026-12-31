@@ -24,6 +24,19 @@ screen: a burst of
 static, the input switches to VIDEO 1, a boot clip plays, then the game starts. **Eject Game** on the TV
 switches back to the library.
 While you play, the screen takes the game's own shape inside a thin bezel, so there are no black bars.
+A controller works the menus too: D-pad or left stick moves, **A** selects, **B** goes back, **Y** stars a game,
+**LB/RB** step through your systems, **Start** opens the settings and **Select** jumps to the buttons on the TV.
+
+**Sound**, in Settings, has one game volume and one for each console. It moves the emulator's own slider in the
+Windows volume mixer, so the rest of your PC is not affected.
+**Eject Game** and **Esc** ask before ejecting. **CRT effects and glare over games**, in Settings, lays scanlines,
+curve and glare over the running game; it is off unless you switch it on.
+
+**Phone saves (experimental).** Sending saves back to the phone has not been tried with a real account. If the Delta emulator on your phone syncs to Dropbox, and Dropbox is on this PC, a newer
+in-game save from the phone is loaded before a game starts (Game Boy, GBC, GBA, DS, NES, SNES). Sending PC
+saves back needs a free Dropbox app of your own, connected once in Settings. Whatever gets overwritten is
+kept in `save-backups`. Delta also copies your games to Dropbox, which can fill a free account.
+
 **Controllers**, on the main screen, maps your pad into every emulator at once (each settings file
 is first copied to `*.before-arcade-controls`), or opens any emulator so you can change buttons. While you play,
 **Controls & settings** uncovers the emulator's menu bar at the top of the screen (**Hide menus** covers it again).
@@ -52,6 +65,9 @@ To release an update, raise the number in `VERSION` and push to `main`.
 
 The first run writes `config.json`. To choose your folders yourself, copy
 `config.example.json` to `config.json` and edit it, then press **Scan for games**.
+
+**Search whole PC** looks through every drive for games and emulators and adds the folders it finds. It only
+reads, and it doesn't install emulators.
 
 - `rom_folders`: where your games are (read only; zips are unpacked into `cache/`)
 - `skip_folders`: folder names to ignore

@@ -69,7 +69,9 @@ def main():
     subprocess.Popen([exe, f"--app={URL}", f"--user-data-dir={profile}", "--no-first-run",
                       "--no-default-browser-check", "--disable-background-mode", "--start-maximized",
                       # the arcade needs no account: stop Edge signing this window in and syncing into it
-                      "--disable-sync", "--disable-features=msImplicitSignin"])
+                      "--disable-sync", "--disable-features=msImplicitSignin",
+                      # a controller press doesn't count as a click, so let boot clips play with sound anyway
+                      "--autoplay-policy=no-user-gesture-required"])
     if started:  # if the arcade was already on, whoever started it switches it off
         wait_for_close(profile / "lockfile")
         try:

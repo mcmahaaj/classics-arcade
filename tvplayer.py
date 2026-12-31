@@ -15,6 +15,8 @@ import time
 from ctypes import wintypes as W
 from pathlib import Path
 
+import overlay
+
 # Emulators this has been set up for: (menu bar, status bar) drawn inside their window, at 100% scaling.
 TRIM = {"mgba": (22, 0), "project64": (0, 22), "mesen": (25.6, 0), "ares": (20, 24), "melonds": (24.8, 0),
         "dolphin": (0, 0), "pcsx2-qt": (0, 0), "duckstation": (0, 0)}
@@ -150,7 +152,8 @@ def missing(exe):
 
 LOOK_FILE = Path(__file__).parent / "tvlook.json"
 DEFAULT_LOOK = {"style": "brown", "cabinet": "#2f6f8f", "trim": "#e8c15a", "name": "CLASSICS ARCADE",
-                "speaker": True, "games": True}  # games: play them on the arcade's screen
+                "speaker": True, "games": True,  # games: play them on the arcade's screen
+                "over": False, "fx": list(overlay.PARTS)}  # old-TV effects over games, and which
 STYLES = ("brown", "grape", "clear", "custom")
 
 
@@ -166,7 +169,9 @@ def clean_look(data):
             look[key] = data[key].lower()
     if isinstance(data.get("name"), str):
         look["name"] = data["name"][:24]
-    for key in ("speaker", "games"):
+    if isinstance(data.get("fx"), list):
+        look["fx"] = [p for p in overlay.PARTS if p in data["fx"]]
+    for key in ("speaker", "games", "over"):
         if isinstance(data.get(key), bool):
             look[key] = data[key]
     return look
@@ -222,6 +227,9 @@ if sys.platform == "win32":
     declare(user.GetClientRect, W.BOOL, W.HWND, H)
     declare(user.ClientToScreen, W.BOOL, W.HWND, H)
     declare(user.GetDpiForWindow, W.UINT, W.HWND)
+    declare(user.RegisterHotKey, W.BOOL, W.HWND, ctypes.c_int, W.UINT, W.UINT)
+    declare(user.UnregisterHotKey, W.BOOL, W.HWND, ctypes.c_int)
+    declare(user.PeekMessageW, W.BOOL, H, W.HWND, W.UINT, W.UINT, W.UINT)
     declare(gdi.CreateRoundRectRgn, H, *([ctypes.c_int] * 6))
     declare(kernel.GetCurrentThreadId, W.DWORD)
     user.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))  # real pixels on scaled displays
@@ -393,6 +401,8 @@ class Stage:
         self.name = kind(exe)
         self.trim = TRIM[self.name]
         self.game, self.popped = None, False
+        self.ask = False  # Esc was pressed: the page asks before ejecting
+        self.escape = False
         threading.Thread(target=self.run, daemon=True).start()
 
     def playing(self):
@@ -450,9 +460,11 @@ class Stage:
         user.SetWindowLongPtrW(window, GWL_STYLE, style & ~WS_FRAME_BITS)
         user.SetWindowLongPtrW(window, GWLP_HWNDPARENT, self.home)  # part of the arcade: no taskbar button
         self.game, shown, placed, full = window, False, None, False
+        sheet, look, checked = None, {}, 0.0
         while self.playing() and user.IsWindow(window):
             if not user.IsWindow(self.home):
-                return self.eject()  # the arcade was closed
+                self.eject()  # the arcade was closed
+                break
             placed = self.fit(placed)
             hide_lists(window)
             if covers_monitor(self.home) != full:
@@ -464,7 +476,36 @@ class Stage:
                 if wanted:
                     bring_forward(window)
                 shown = wanted
+            self.catch_escape(wanted and user.GetForegroundWindow() in (window, self.home))
+            if time.monotonic() - checked > .5:  # the effects can be switched while the game runs
+                look, checked = load_look(), time.monotonic()
+            parts = look["fx"] if look["over"] and wanted and not self.popped else []
+            if parts and not sheet:
+                sheet = overlay.Sheet(window)
+            if sheet:
+                sheet.place(self.picture(), parts)
             time.sleep(.05)
+        self.catch_escape(False)
+        if sheet:
+            sheet.close()
+
+    def catch_escape(self, on):
+        """While the game is in front, Esc comes to the arcade instead: some emulators quit on it, losing
+        anything not yet saved. It is given back the moment something else is in front."""
+        if on != self.escape:
+            if on:
+                self.escape = bool(user.RegisterHotKey(None, 1, 0x4000, 0x1B))  # no repeat, VK_ESCAPE
+            else:
+                user.UnregisterHotKey(None, 1)
+                self.escape = False
+        message = W.MSG()
+        while user.PeekMessageW(ctypes.byref(message), None, 0x0312, 0x0312, 1):  # WM_HOTKEY
+            self.ask = True
+
+    def picture(self):
+        """Where the game's picture is on the desktop."""
+        origin = page_area(self.home)
+        return screen_rect(self.spot, origin) if origin else None
 
     def fit(self, placed):
         """Put the game's picture exactly over the screen opening and cut off everything around it."""
