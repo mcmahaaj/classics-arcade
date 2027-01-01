@@ -37,6 +37,16 @@ in-game save from the phone is loaded before a game starts (Game Boy, GBC, GBA, 
 saves back needs a free Dropbox app of your own, connected once in Settings. Whatever gets overwritten is
 kept in `save-backups`. Delta also copies your games to Dropbox, which can fill a free account.
 
+**Keyboard** keys are set up the first time you play on each emulator. **WASD** moves and **Q/E** are the
+shoulders everywhere. Keys you change afterwards in an emulator stay changed.
+
+- **GB, GBC, GBA, DS, 3DS:** arrows are the face buttons (**Down** A, **Right** B, **Left** X, **Up** Y),
+  **C** Start, **Z** Select. **Tab** or the controller's right trigger switches fast forward on and off (on 3DS, Tab only).
+- **Other consoles:** **I J K L** are the face buttons where they sit on a pad (**L** is Nintendo's A, **K** is
+  PlayStation's Cross), **Enter** Start, **Backspace** Select, arrows the D-pad, **T F G H** the second stick
+  or C buttons, **Space** Z (N64, GameCube), **1/3** the PlayStation triggers. N64 uses the keyboard only while
+  no controller is plugged in. Wii is not covered.
+
 **Controllers**, on the main screen, maps your pad into every emulator at once (each settings file
 is first copied to `*.before-arcade-controls`), or opens any emulator so you can change buttons. While you play,
 **Controls & settings** uncovers the emulator's menu bar at the top of the screen (**Hide menus** covers it again).

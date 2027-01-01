@@ -16,6 +16,7 @@ import subprocess
 import sys
 import uuid
 from pathlib import Path
+from urllib.parse import quote
 
 HOME = Path.home()
 APPDATA = Path(os.environ.get("APPDATA", HOME))
@@ -142,7 +143,7 @@ def backup(path):
         shutil.copy2(path, copy)
 
 
-def set_ini(path, section, values, quote=None):
+def set_ini(path, section, values):
     """Set keys in one [section], keeping everything else. A list value writes one line per item."""
     path = Path(path)
     text = path.read_text(encoding="utf-8-sig") if path.exists() else ""
@@ -185,6 +186,8 @@ def mgba(exe, pad, m, letters):
                           text, re.M)
     for section in ["gba.input.SDLB", "gb.input.SDLB", *profiles]:
         set_ini(path, section, values)
+    if m.get("righttrigger", ("",))[0] == "a":
+        mgba_trigger(path.parent, m["righttrigger"][1], {*XBOX_PADS, pad["name"]})
 
 
 def melonds(exe, pad, m, letters):
@@ -206,6 +209,7 @@ def melonds(exe, pad, m, letters):
     values = {key: code(name) for key, name in
               {**want, "L": "leftshoulder", "R": "rightshoulder", "Start": "start",
                "Select": "back", **DPAD}.items()}
+    values["HK_FastForwardToggle"] = code("righttrigger")
     set_ini(path, "Instance0.Joystick", values)
     set_ini(path, "Instance0", {"JoystickID": 0})
 
@@ -289,6 +293,7 @@ def dolphin(exe, pad, m, letters):
     for stick, side in (("Main Stick", "Left"), ("C-Stick", "Right")):
         values.update({f"{stick}/Up": f"`{side} Y+`", f"{stick}/Down": f"`{side} Y-`",
                        f"{stick}/Left": f"`{side} X-`", f"{stick}/Right": f"`{side} X+`"})
+    values.update({control: with_key(values.get(control), key) for control, key in GC_KEYS.items()})
     set_ini(folder / "GCPadNew.ini", "GCPad1", values)
     set_ini(folder / "Dolphin.ini", "Core", {"SIDevice0": 6})  # a standard controller in port 1
 
@@ -361,9 +366,244 @@ def ares(exe, pad, m, letters):
         elif inside:
             key = line.strip().split(":", 1)[0]
             if key in binds:
-                lines[i] = f"  {key}: {binds[key]};;"
+                rest = (line.strip().partition(":")[2].strip().split(";") + ["", "", ""])[1:3]
+                lines[i] = f"  {key}: {';'.join([binds[key], *rest])}"
     backup(path)
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+# ---- the keyboard --------------------------------------------------------------------------------
+# One layout everywhere, the one PCSX2 and DuckStation already start with: WASD moves, IJKL are the
+# four face buttons where they sit on a pad, Q and E the shoulders, Enter Start, Backspace Select.
+
+PAD_KEYS = {"Up": "W", "Down": "S", "Left": "A", "Right": "D", "A": "L", "B": "K", "X": "I", "Y": "J",
+            "L": "Q", "R": "E", "Start": "Enter", "Select": "Backspace"}
+
+
+# The handhelds (GB, GBC, GBA, DS, 3DS) have their own: the face buttons are on the arrow keys.
+HANDHELD_KEYS = {"Up": "W", "Down": "S", "Left": "A", "Right": "D",
+                 "Y": "UpArrow", "X": "LeftArrow", "A": "DownArrow", "B": "RightArrow",
+                 "L": "Q", "R": "E", "Start": "C", "Select": "Z"}
+QT_ARROWS = {"LeftArrow": 16777234, "UpArrow": 16777235, "RightArrow": 16777236, "DownArrow": 16777237}
+
+
+def qt_code(key):
+    return QT_ARROWS.get(key) or ord(key)
+
+
+# Fast forward, on the handhelds: Tab or the right trigger switches it on, and again switches it off.
+QT_TAB = 16777217
+XBOX_PADS = ("Xbox 360 Controller", "Xbox One Game Controller", "Xbox Series X Controller")
+
+
+def trigger_code(axis):  # how melonDS writes a trigger
+    return 0xFFFF | 0x10000 | 2 << 20 | axis << 24
+
+
+def mgba_trigger(folder, axis, pads=XBOX_PADS):
+    """mGBA keeps a set for each named pad, which wins over the general one. Its own default for the
+    right trigger is fast forward only while held, so that one is emptied."""
+    for section in ["shortcutAxis", *(f"shortcutProfileAxis.{quote(name)}" for name in pads)]:
+        set_ini(folder / "qt.ini", section, {"fastForward": f"+{axis}", "holdFastForward": ""})
+
+
+def mgba_keys(exe):
+    path = Path(exe).with_name("config.ini") if Path(exe).with_name("portable.ini").exists() \
+        else APPDATA / "mGBA" / "config.ini"
+    values = {f"key{name}": qt_code(key) for name, key in HANDHELD_KEYS.items() if name not in ("X", "Y")}
+    for section in ("gba.input.QT_K", "gb.input.QT_K"):
+        set_ini(path, section, values)
+    set_ini(path.with_name("qt.ini"), "shortcutKey", {"fastForward": "Tab", "holdFastForward": ""})
+    mgba_trigger(path.parent, 5)  # the right trigger of an Xbox-style pad
+
+
+def melonds_keys(exe):
+    path = Path(exe).with_name("melonDS.toml")
+    if not path.exists():
+        path = APPDATA / "melonDS" / "melonDS.toml"
+    set_ini(path, "Instance0.Keyboard", {**{name: qt_code(key) for name, key in HANDHELD_KEYS.items()},
+                                         "HK_FastForwardToggle": QT_TAB})
+    set_ini(path, "Instance0.Joystick", {"HK_FastForwardToggle": trigger_code(5)})
+
+
+def mesen_keys(exe):
+    path = Path(exe).with_name("settings.json")
+    if not path.exists():
+        path = next((p for p in (HOME / "Documents" / d / "settings.json" for d in ("MesenCE", "Mesen2"))
+                     if p.exists()), None)
+    if not path:
+        raise ValueError("open Mesen once first")
+    data = json.loads(path.read_text(encoding="utf-8-sig"))
+
+    def code(key):  # Mesen counts keys the way Avalonia does
+        return {"Enter": 6, "Backspace": 2}.get(key) or 44 + ord(key) - ord("A")
+
+    backup(path)
+    for system in ("Nes", "Snes", "Sms", "PcEngine"):
+        mapping = data.get(system, {}).get("Port1", {}).get("Mapping2")
+        if mapping is None:
+            continue
+        for name, value in mapping.items():
+            if isinstance(value, int):
+                mapping[name] = code(PAD_KEYS[name]) if name in PAD_KEYS else 0
+    path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+
+
+def azahar_keys(exe):  # 3DS
+    path = Path(exe).parent / "user" / "config" / "qt-config.ini"
+    if not path.exists():
+        path = APPDATA / "Azahar" / "config" / "qt-config.ini"
+    if not path.exists():
+        raise ValueError("open Azahar once first")
+    found = re.search(r"(?m)^profile\s*=\s*(\d+)", path.read_text(encoding="utf-8-sig"))
+    prefix = f"profiles\\{int(found[1]) + 1 if found else 1}\\"
+    names = {"A": "button_a", "B": "button_b", "X": "button_x", "Y": "button_y", "L": "button_l",
+             "R": "button_r", "Start": "button_start", "Select": "button_select"}
+    values = {name: f'"code:{qt_code(HANDHELD_KEYS[button])},engine:keyboard"' for button, name in names.items()}
+    # WASD is the circle pad; "$0" and "$1" are how the file writes ":" and "," inside another setting
+    ways = ",".join(f"{way.lower()}:code$0{qt_code(HANDHELD_KEYS[way])}$1engine$0keyboard"
+                    for way in ("Up", "Down", "Left", "Right"))
+    values["circle_pad"] = f'"engine:analog_from_button,{ways}"'
+    for name, value in list(values.items()):
+        values[f"{name}\\default"] = "false"
+    set_ini(path, "Controls", {prefix + name: value for name, value in values.items()})
+    turbo = "Shortcuts\\Main%20Window\\Toggle%20Turbo%20Mode\\KeySeq"
+    set_ini(path, "UI", {turbo: "Tab", turbo + "\\default": "false"})
+
+
+# ares numbers the keys in the order Windows' raw input lists them
+ARES_KEYS = {"1": 16, "2": 17, "3": 18, "4": 19, "Backspace": 28, "A": 35, "D": 38, "E": 39, "F": 40,
+             "G": 41, "H": 42, "I": 43, "J": 44, "K": 45, "L": 46, "Q": 51, "S": 53, "T": 54, "W": 57,
+             "Up": 86, "Down": 87, "Left": 88, "Right": 89, "Enter": 91}
+# The consoles ares plays here have no stick, so WASD is the D-pad. Genesis A B C are the pad's west,
+# south and east, so they land on J K L.
+ARES_PAD = {"Pad.Up": "W", "Pad.Down": "S", "Pad.Left": "A", "Pad.Right": "D",
+            "L-Up": "Up", "L-Down": "Down", "L-Left": "Left", "L-Right": "Right",
+            "R-Up": "T", "R-Down": "G", "R-Left": "F", "R-Right": "H",
+            "A..South": "K", "B..East": "L", "X..West": "J", "Y..North": "I",
+            "L-Bumper": "Q", "R-Bumper": "E", "L-Trigger": "1", "R-Trigger": "3",
+            "L-Stick..Click": "2", "R-Stick..Click": "4", "Select": "Backspace", "Start": "Enter"}
+
+
+def ares_keys(exe):
+    path = Path(exe).with_name("settings.bml")
+    if not path.exists():
+        path = LOCAL / "ares" / "settings.bml"
+    if not path.exists():
+        raise ValueError("open ares once first")
+    lines, inside = path.read_text(encoding="utf-8-sig").splitlines(), False
+    for i, line in enumerate(lines):
+        if not line.startswith(" "):
+            inside = line.strip() == "VirtualPad1"
+        elif inside:
+            name, _, value = line.strip().partition(":")
+            if name in ARES_PAD:
+                slots = (value.strip().split(";") + ["", "", ""])[:3]
+                slots[1] = f"0x1/0/{ARES_KEYS[ARES_PAD[name]]}"  # the pad keeps the first slot
+                lines[i] = f"  {name}: {';'.join(slots)}"
+    backup(path)
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+KEYBOARD_DEVICE = "DInput/0/Keyboard Mouse"
+GC_KEYS = {"Buttons/A": "K", "Buttons/B": "J", "Buttons/X": "L", "Buttons/Y": "I", "Buttons/Z": "SPACE",
+           "Buttons/Start": "RETURN", "Triggers/L": "Q", "Triggers/R": "E", "Triggers/L-Analog": "Q",
+           "Triggers/R-Analog": "E", "D-Pad/Up": "UP", "D-Pad/Down": "DOWN", "D-Pad/Left": "LEFT",
+           "D-Pad/Right": "RIGHT", "Main Stick/Up": "W", "Main Stick/Down": "S", "Main Stick/Left": "A",
+           "Main Stick/Right": "D", "C-Stick/Up": "T", "C-Stick/Down": "G", "C-Stick/Left": "F",
+           "C-Stick/Right": "H"}
+
+
+def with_key(value, key):
+    """A Dolphin control that answers to the pad's `value` and to a keyboard key."""
+    pad = (value or "").split(f" | `{KEYBOARD_DEVICE}:")[0].strip()
+    mine = f"`{KEYBOARD_DEVICE}:{key}`"
+    return f"{pad} | {mine}" if pad else mine
+
+
+def dolphin_folder(exe):
+    return Path(exe).with_name("User") / "Config" if Path(exe).with_name("portable.txt").exists() \
+        else APPDATA / "Dolphin Emulator" / "Config"
+
+
+def dolphin_keys(exe):
+    path = dolphin_folder(exe) / "GCPadNew.ini"
+    text = path.read_text(encoding="utf-8-sig") if path.exists() else ""
+    section = re.search(r"^\[GCPad1\]\s*$(.*?)(?=^\[|\Z)", text, re.M | re.S)
+    now = {key.strip(): value.strip() for key, _, value in
+           (line.partition("=") for line in (section[1] if section else "").splitlines())}
+    values = {control: with_key(now.get(control), key) for control, key in GC_KEYS.items()}
+    if "Device" not in now:
+        values["Device"] = KEYBOARD_DEVICE
+    set_ini(path, "GCPad1", values)
+    set_ini(dolphin_folder(exe) / "Dolphin.ini", "Core", {"SIDevice0": 6})
+
+
+# Project64 takes one thing per button, so N64 is on the keyboard only while no controller is plugged in
+N64_KEYS = {"AnalogUp": 0x11, "AnalogDown": 0x1F, "AnalogLeft": 0x1E, "AnalogRight": 0x20,
+            "CButtonUp": 0x14, "CButtonDown": 0x22, "CButtonLeft": 0x21, "CButtonRight": 0x23,
+            "DPadUp": 0xC8, "DPadDown": 0xD0, "DPadLeft": 0xCB, "DPadRight": 0xCD,
+            "ButtonA": 0x25, "ButtonB": 0x24, "ButtonZ": 0x39, "ButtonL": 0x10, "ButtonR": 0x12,
+            "ButtonStart": 0x1C}
+SYSTEM_KEYBOARD = "{6F1D2B61-D5A0-11CF-BFC7-444553540000}"
+N64_BLOCK = re.compile(r"^\[Input-Controller 1\]\r?\n(?:(?!\[).*\r?\n?)*", re.M)
+
+
+def xinput_connected():
+    state = (C.c_ubyte * 16)()
+    try:
+        return any(C.windll.xinput1_4.XInputGetState(i, state) == 0 for i in range(4))
+    except (AttributeError, OSError):
+        return True  # can't tell, so leave the controller's settings alone
+
+
+def project64_keys(exe, pad_plugged_in):
+    path = Path(exe).with_name("Config") / "Project64.cfg"
+    saved = path.with_name("Project64.cfg.arcade-pad")  # the controller's set, while the keyboard is in
+    text = path.read_bytes().decode("latin-1") if path.exists() else ""
+    found = N64_BLOCK.search(text)
+    block = found[0].strip() if found else ""
+    if pad_plugged_in:
+        if SYSTEM_KEYBOARD not in block or not saved.exists():
+            return
+        new = saved.read_bytes().decode("latin-1").strip()
+    else:
+        if SYSTEM_KEYBOARD in block:
+            return
+        if block:
+            saved.parent.mkdir(parents=True, exist_ok=True)
+            saved.write_bytes(block.encode("latin-1"))
+        new = "[Input-Controller 1]\n" + "\n".join(
+            f"{name}={SYSTEM_KEYBOARD} {code:02X} 0 5" for name, code in sorted(N64_KEYS.items()))
+    backup(path)
+    text = N64_BLOCK.sub(lambda _: new + "\n\n", text) if found else text + "\n" + new + "\n"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(text.encode("latin-1"))
+
+
+KEY_WRITERS = {"mgba": mgba_keys, "melonds": melonds_keys, "mesen": mesen_keys, "ares": ares_keys,
+               "dolphin": dolphin_keys, "azahar": azahar_keys}  # PCSX2 and DuckStation start with this layout already
+KEYS_DONE = Path(__file__).with_name("keys.done.json")
+# raise a number when an emulator's layout changes, so that it is written again
+KEY_LAYOUT = {"mgba": 3, "melonds": 3}
+
+
+def keyboard(exe):
+    """Give an emulator the keyboard layout, just before it starts. Written once, so that keys changed
+    afterwards stay changed. A problem here must never stop a game from starting."""
+    name = kind(exe)
+    try:
+        if Path(exe).name.lower() in running():
+            return
+        if name == "project64":
+            return project64_keys(exe, xinput_connected())
+        done = json.loads(KEYS_DONE.read_text(encoding="utf-8")) if KEYS_DONE.exists() else []
+        mark = f"{exe}|{KEY_LAYOUT[name]}" if name in KEY_LAYOUT else str(exe)
+        if name in KEY_WRITERS and mark not in done:
+            KEY_WRITERS[name](exe)
+            KEYS_DONE.write_text(json.dumps([*done, mark], indent=1), encoding="utf-8")
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        print(f"keyboard keys for {name}: {error}", file=sys.stderr)
 
 
 WRITERS = {"mgba": mgba, "melonds": melonds, "mesen": mesen, "pcsx2-qt": pcsx2, "dolphin": dolphin,

@@ -471,6 +471,7 @@ class Library:
             return f"{self.stage.title} is still on. Eject it first."
         tvplayer.prepare(exe, spot) if on_screen else tvplayer.restore(exe)
         tvplayer.quiet(exe)
+        controls.keyboard(exe)
         rom = unpack(game)
         link = phonesync.before(exe, rom, game["system"])
         emulator = self.playing[gid] = subprocess.Popen([*args, rom], cwd=os.path.dirname(exe))
